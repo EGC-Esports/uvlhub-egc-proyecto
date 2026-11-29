@@ -18,6 +18,7 @@ they found it, so the suite is safe to run repeatedly.
 
 import pytest
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -67,17 +68,21 @@ def _edit_field_values(driver):
 
 
 def _submit_when_settled(driver):
-    """Click submit only once the page has fully settled.
+    """Submit from the keyboard and wait until the response replaces the page.
 
     The shell loads every feature's script plus CDN assets on each page, and a
-    click dispatched mid-layout can land beside the button and silently do
-    nothing: the POST never happens and the test times out waiting for the
-    flash. Waiting for readyState complete pins the layout first.
+    click is aimed at coordinates: one dispatched mid-layout can land beside the
+    button and silently do nothing. Enter goes to the focused element instead,
+    so it does not depend on the layout.
+
+    The edit page comes back at the same URL with the same fields, so waiting
+    for a field would be satisfied by the old page. Waiting for the old button
+    to go stale is what proves that the POST happened.
     """
     WebDriverWait(driver, 15).until(lambda d: d.execute_script("return document.readyState") == "complete")
     button = driver.find_element(By.ID, "submit")
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
-    button.click()
+    button.send_keys(Keys.ENTER)
+    WebDriverWait(driver, 15).until(EC.staleness_of(button), "the form was never submitted")
 
 
 @pytest.mark.parametrize("path", ["/profile/summary", "/profile/edit"])
@@ -223,6 +228,7 @@ def test_edit_rejects_a_malformed_orcid_without_touching_the_profile():
         orcid = driver.find_element(By.NAME, "orcid")
         orcid.clear()
         orcid.send_keys("not-an-orcid")
+        assert orcid.get_attribute("value") == "not-an-orcid"
         _submit_when_settled(driver)
 
         WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.NAME, "orcid")))
