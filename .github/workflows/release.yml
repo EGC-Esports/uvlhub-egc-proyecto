@@ -10,14 +10,14 @@
 # a main. Este workflow publica la entrega:
 #   1. Comprueba que el tag tiene formato vX.Y.Z y apunta a un commit de main.
 #      Lo que llega a main ya ha pasado las pruebas (ruleset con status checks).
-#   2. Construye la imagen Docker de producción y la sube a Docker Hub.
+#   2. Construye la imagen Docker de producción para comprobar que compila. No
+#      se sube a ningún registro: la que se despliega la construye Render.
 #   3. Crea la GitHub Release con notas generadas a partir de los commits.
 #
 # Sustituye a CD_dockerhub.yml: una release creada con el GITHUB_TOKEN no
 # dispara otros workflows, así que la imagen se construye aquí.
 #
-# Secretos: DOCKER_USER y DOCKER_PASSWORD. Sin ellos la imagen se construye
-# pero no se sube.
+# No necesita secretos propios.
 # ----------------------------------------------------------------------------
 
 name: Release
@@ -63,37 +63,14 @@ jobs:
     needs: verify-tag
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      TAG: ${{ github.ref_name }}
-      DOCKER_USER: ${{ secrets.DOCKER_USER }}
-      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Construir la imagen de producción
-        run: |
-          IMAGE="${DOCKER_USER:-uvlhub}/uvlhub"
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
-          docker build --build-arg VERSION_TAG="$TAG" -t "$IMAGE:$TAG" -t "$IMAGE:latest" \
-            -f docker/images/Dockerfile.prod .
-
-      - name: Iniciar sesión en Docker Hub
-        if: ${{ env.DOCKER_USER != '' && env.DOCKER_PASSWORD != '' }}
-        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
-        with:
-          username: ${{ env.DOCKER_USER }}
-          password: ${{ env.DOCKER_PASSWORD }}
-
-      - name: Subir la imagen a Docker Hub
-        run: |
-          if [ -z "$DOCKER_USER" ] || [ -z "$DOCKER_PASSWORD" ]; then
-            echo "::warning::Faltan DOCKER_USER o DOCKER_PASSWORD: la imagen se ha construido pero no se ha subido."
-            exit 0
-          fi
-          docker push "$IMAGE:$TAG"
-          docker push "$IMAGE:latest"
-          echo "### Imagen publicada: \`$IMAGE:$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          TAG: ${{ github.ref_name }}
+        run: docker build --build-arg VERSION_TAG="$TAG" -t "uvlhub:$TAG" -f docker/images/Dockerfile.prod .
 
   github-release:
     name: GitHub Release
