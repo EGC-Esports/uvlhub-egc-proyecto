@@ -9,9 +9,9 @@
 # acompaña al push lo recoge release.yml, que crea la GitHub Release.
 #
 # La imagen no se sube a ningún registro y no hacen falta credenciales de Docker.
-# Aquí se construye con Dockerfile.render para comprobar que compila; si falla,
-# no se despliega. Después se avisa a Render, que construye la suya con el mismo
-# Dockerfile y el mismo commit (parámetro "ref" del Deploy Hook).
+# tests.yml la construye con Dockerfile.render para comprobar que compila; si
+# falla, no se despliega. Después se avisa a Render, que construye la suya con el
+# mismo Dockerfile y el mismo commit (parámetro "ref" del Deploy Hook).
 #
 # Secretos y variables (Settings → Secrets and variables → Actions, o en el
 # environment "production"):
@@ -43,24 +43,9 @@ jobs:
       spawn_rate: '5'
       run_time: '1m'
 
-  build:
-    name: Construir la imagen de Render
-    needs: [tests, load]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Construir la imagen
-        run: docker build -t esportshub -f docker/images/Dockerfile.render .
-
   deploy:
     name: Desplegar main en producción
-    needs: build
+    needs: [tests, load]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Los despliegues van de uno en uno y no se cancelan a medias.
