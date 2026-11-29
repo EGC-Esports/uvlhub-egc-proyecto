@@ -10,6 +10,9 @@
 # (workflow_run), así que el nombre "Tests" no se puede cambiar sin cambiarlo
 # también allí.
 #
+# En trunk y main, si las pruebas pasan, se construye además la imagen de Render
+# (sin subirla a ningún sitio): si no compila, "Tests" falla y no se despliega.
+#
 # El informe de cobertura queda como artefacto "coverage-report" del run.
 # ----------------------------------------------------------------------------
 
@@ -107,3 +110,17 @@ jobs:
             pytest-report.xml
           if-no-files-found: ignore
           retention-days: 30
+
+  build:
+    name: Construir la imagen de Render
+    needs: pytest
+    if: ${{ github.ref == 'refs/heads/trunk' || github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Construir la imagen
+        run: docker build -t esportshub -f docker/images/Dockerfile.render .
