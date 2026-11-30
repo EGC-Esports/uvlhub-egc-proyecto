@@ -16,3 +16,19 @@ class UserProfileForm(FlaskForm):
     )
     affiliation = StringField("Affiliation", validators=[Optional(), Length(min=5, max=100)])
     submit = SubmitField("Save profile")
+
+
+class TwoFactorActionForm(FlaskForm):
+    """Formulario CSRF para acciones 2FA sin parámetros de entrada."""
+
+
+class TwoFactorCodeForm(FlaskForm):
+    """Formulario para verificar un código TOTP de 6 dígitos."""
+
+    code = StringField(
+        "Authentication code",
+        validators=[
+            DataRequired(message="Authentication code is required."),
+            Length(max=20, message="Invalid authentication code."),
+        ],
+    )
