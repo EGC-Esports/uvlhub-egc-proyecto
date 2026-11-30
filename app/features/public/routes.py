@@ -54,4 +54,3 @@ def index():
         trending_metric=trending_metric,
         trending_period=trending_period,
     )
-
