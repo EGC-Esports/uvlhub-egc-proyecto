@@ -16,6 +16,7 @@ from app.features.dataset.repositories import (
     DataSetRepository,
     DSDownloadRecordRepository,
     DSMetaDataRepository,
+    DSViewRecordRepository,
 )
 from app.features.dataset.services import (
     DataSetService,
@@ -366,3 +367,193 @@ def test_get_recommendations_handles_empty_or_non_positive_limits(test_app, clea
         assert service.get_recommendations(only_dataset) == []
         assert service.get_recommendations(only_dataset, limit=0) == []
         assert service.get_recommendations(None) == []
+
+
+def _seed_downloads_at(dataset, dates):
+    repo = DSDownloadRecordRepository()
+    for idx, dt in enumerate(dates):
+        repo.create(
+            user_id=None,
+            dataset_id=dataset.id,
+            download_date=dt,
+            download_cookie=f"dl-{dataset.id}-{idx}",
+        )
+
+
+def _seed_views_at(dataset, dates):
+    repo = DSViewRecordRepository()
+    for idx, dt in enumerate(dates):
+        repo.create(
+            user_id=None,
+            dataset_id=dataset.id,
+            view_date=dt,
+            view_cookie=f"vw-{dataset.id}-{idx}",
+        )
+
+
+def test_get_trending_datasets_ranks_all_metric_and_period_combinations(test_app, clean_database):
+    with test_app.app_context():
+        owner = _make_user("trending-svc@example.com")
+        now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+
+        ds_alpha = _make_dataset(
+            owner,
+            title="Alpha Week Downloads",
+            doi="10.1234/alpha",
+            authors=["Alpha, Main", "Alpha, Second"],
+            created_at=now - timedelta(days=3),
+        )
+        ds_beta = _make_dataset(
+            owner,
+            title="Beta Month Leader",
+            doi="10.1234/beta",
+            authors=["Beta, Main"],
+            created_at=now - timedelta(days=10),
+        )
+        ds_gamma = _make_dataset(
+            owner,
+            title="Gamma Boundary",
+            doi="10.1234/gamma",
+            authors=[],
+            created_at=now - timedelta(days=1),
+        )
+        ds_old = _make_dataset(
+            owner,
+            title="Old Only",
+            doi="10.1234/old",
+            authors=["Old, Author"],
+            created_at=now - timedelta(days=60),
+        )
+        ds_draft = _make_dataset(
+            owner,
+            title="Unpublished Draft",
+            doi=None,
+            authors=["Draft, Author"],
+            created_at=now,
+        )
+
+        # Descargas:
+        # - alpha: 4 en 7d (+1 a los 20d = 5 en 30d) + 2 a los 35d (fuera)
+        _seed_downloads_at(
+            ds_alpha,
+            [
+                now - timedelta(days=1),
+                now - timedelta(days=2),
+                now - timedelta(days=3),
+                now - timedelta(days=6),
+                now - timedelta(days=20),
+                now - timedelta(days=35),
+                now - timedelta(days=40),
+            ],
+        )
+        # - beta: 1 en 7d (+5 a los 15d = 6 en 30d)
+        _seed_downloads_at(
+            ds_beta,
+            [now - timedelta(days=2)] + [now - timedelta(days=15)] * 5,
+        )
+        # - gamma: 2 exactamente en los límites [now-7d, now] + 1 futura excluida
+        _seed_downloads_at(
+            ds_gamma,
+            [now - timedelta(days=7), now, now + timedelta(seconds=1)],
+        )
+        _seed_downloads_at(ds_old, [now - timedelta(days=31)] * 8)
+        _seed_downloads_at(ds_draft, [now - timedelta(hours=1)] * 10)
+
+        # Visualizaciones:
+        # - beta: 5 en 7d (+3 a los 25d = 8 en 30d) + 4 a los 31d (fuera)
+        _seed_views_at(
+            ds_beta,
+            [now - timedelta(days=1)] * 5 + [now - timedelta(days=25)] * 3 + [now - timedelta(days=31)] * 4,
+        )
+        # - alpha: 2 en 7d (+4 a los 29d = 6 en 30d)
+        _seed_views_at(
+            ds_alpha,
+            [now - timedelta(days=3), now - timedelta(days=4)] + [now - timedelta(days=29)] * 4,
+        )
+        # - gamma: 0 en 7d, 3 exactamente en now-30d (límite 30d) + 1 futura excluida
+        _seed_views_at(
+            ds_gamma,
+            [now - timedelta(days=30)] * 3 + [now + timedelta(minutes=5)],
+        )
+        _seed_views_at(ds_old, [now - timedelta(days=45)] * 9)
+        _seed_views_at(ds_draft, [now - timedelta(hours=1)] * 10)
+
+        service = DataSetService()
+
+        downloads_week = service.get_trending_datasets(metric="downloads", period="week", now=now)
+        assert [(d["dataset_id"], d["main_author"], d["total"]) for d in downloads_week] == [
+            (ds_alpha.id, "Alpha, Main", 4),
+            (ds_gamma.id, None, 2),
+            (ds_beta.id, "Beta, Main", 1),
+        ]
+
+        downloads_month = service.get_trending_datasets(metric="downloads", period="month", now=now)
+        assert [(d["dataset_id"], d["title"], d["total"]) for d in downloads_month] == [
+            (ds_beta.id, "Beta Month Leader", 6),
+            (ds_alpha.id, "Alpha Week Downloads", 5),
+            (ds_gamma.id, "Gamma Boundary", 2),
+        ]
+
+        views_week = service.get_trending_datasets(metric="views", period="week", now=now)
+        assert [(d["dataset_id"], d["main_author"], d["total"]) for d in views_week] == [
+            (ds_beta.id, "Beta, Main", 5),
+            (ds_alpha.id, "Alpha, Main", 2),
+        ]
+
+        views_month = service.get_trending_datasets(metric="views", period="month", now=now)
+        assert [(d["dataset_id"], d["main_author"], d["total"]) for d in views_month] == [
+            (ds_beta.id, "Beta, Main", 8),
+            (ds_alpha.id, "Alpha, Main", 6),
+            (ds_gamma.id, None, 3),
+        ]
+
+
+def test_get_trending_datasets_applies_default_limit_five_and_supports_unbounded(test_app, clean_database):
+    with test_app.app_context():
+        owner = _make_user("limit-svc@example.com")
+        now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+
+        datasets = []
+        for rank in range(1, 7):
+            ds = _make_dataset(
+                owner,
+                title=f"Ranked {rank}",
+                doi=f"10.1234/rank-{rank}",
+                authors=[f"Author {rank}"],
+                created_at=now - timedelta(days=rank),
+            )
+            _seed_downloads_at(ds, [now - timedelta(hours=1)] * (7 - rank))
+            datasets.append(ds)
+
+        service = DataSetService()
+
+        default_top = service.get_trending_datasets(metric="downloads", period="week", now=now)
+        assert len(default_top) == 5
+        assert [row["dataset_id"] for row in default_top] == [ds.id for ds in datasets[:5]]
+
+        all_ranked = service.get_trending_datasets(metric="downloads", period="week", limit=None, now=now)
+        assert len(all_ranked) == 6
+        assert [row["dataset_id"] for row in all_ranked] == [ds.id for ds in datasets]
+
+
+def test_get_trending_datasets_handles_empty_period_ties_and_non_utc_now(test_app, clean_database):
+    with test_app.app_context():
+        owner = _make_user("empty-tie@example.com")
+        utc_now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+        cet_now = datetime(2026, 11, 30, 14, 0, tzinfo=timezone(timedelta(hours=2)))
+
+        ds_old = _make_dataset(owner, title="Expired", doi="10.1234/exp", authors=["Old"])
+        _seed_downloads_at(ds_old, [utc_now - timedelta(days=31)])
+        _seed_views_at(ds_old, [utc_now - timedelta(days=31)])
+
+        service = DataSetService()
+        assert service.get_trending_datasets("downloads", "week", now=cet_now) == []
+        assert service.get_trending_datasets("views", "month", now=cet_now) == []
+
+        ds_first = _make_dataset(owner, title="Tie First", doi="10.1234/tf", created_at=utc_now - timedelta(days=1))
+        ds_second = _make_dataset(owner, title="Tie Second", doi="10.1234/ts", created_at=utc_now - timedelta(days=2))
+        _seed_views_at(ds_first, [utc_now - timedelta(hours=1), utc_now])
+        _seed_views_at(ds_second, [utc_now - timedelta(hours=1), utc_now])
+
+        tied = service.get_trending_datasets("views", "week", now=cet_now)
+        assert [row["dataset_id"] for row in tied] == [ds_first.id, ds_second.id]

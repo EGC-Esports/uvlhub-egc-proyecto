@@ -4,7 +4,7 @@ import math
 import os
 import shutil
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from flask import request
@@ -45,6 +45,9 @@ class DataSetService(BaseService):
     RECOMMENDATION_RECENCY_WEIGHT = 1.0
     RECOMMENDATION_RECENCY_HALF_LIFE_DAYS = 30.0
     DEFAULT_RECOMMENDATIONS_LIMIT = 5
+    TRENDING_PERIOD_DAYS = {"week": 7, "month": 30}
+    TRENDING_METRICS = ("downloads", "views")
+    DEFAULT_TRENDING_LIMIT = 5
 
     def __init__(self):
         super().__init__(DataSetRepository())
@@ -386,6 +389,44 @@ class DataSetService(BaseService):
         ]
         scored_candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
         return [item[3] for item in scored_candidates[:limit]]
+
+    @classmethod
+    def _resolve_trending_window(cls, period: str, now: Optional[datetime] = None) -> tuple[datetime, datetime]:
+        """Calcula la ventana móvil UTC [start_date, end_date] para ``period``."""
+        if period not in cls.TRENDING_PERIOD_DAYS:
+            supported = ", ".join(sorted(cls.TRENDING_PERIOD_DAYS))
+            raise ValueError(f"Invalid trending period {period!r}. Expected one of: {supported}.")
+
+        reference_now = cls._ensure_utc(now or datetime.now(timezone.utc)).replace(tzinfo=None)
+        start_date = reference_now - timedelta(days=cls.TRENDING_PERIOD_DAYS[period])
+        return start_date, reference_now
+
+    def get_trending_datasets(
+        self,
+        metric: str = "downloads",
+        period: str = "week",
+        limit: Optional[int] = DEFAULT_TRENDING_LIMIT,
+        now: Optional[datetime] = None,
+    ) -> list[dict]:
+        """Devuelve el ranking de datasets publicados más descargados o vistos en 7 o 30 días."""
+        if metric not in self.TRENDING_METRICS:
+            supported = ", ".join(self.TRENDING_METRICS)
+            raise ValueError(f"Invalid trending metric {metric!r}. Expected one of: {supported}.")
+
+        start_date, end_date = self._resolve_trending_window(period=period, now=now)
+        if limit is not None and limit <= 0:
+            return []
+
+        repositories = {
+            "downloads": self.dsdownloadrecord_repository,
+            "views": self.dsviewrecord_repostory,
+        }
+        return repositories[metric].get_top_datasets_in_range(
+            start_date=start_date,
+            end_date=end_date,
+            limit=limit,
+            only_synchronized=True,
+        )
 
 
 class AuthorService(BaseService):
