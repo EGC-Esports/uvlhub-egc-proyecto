@@ -11,6 +11,83 @@ from app.features.dataset.models import Author, DataSet, DOIMapping, DSDownloadR
 logger = logging.getLogger(__name__)
 
 
+def _normalize_utc_naive(dt: datetime) -> datetime:
+    """Normaliza un datetime a UTC sin tzinfo para comparar con DATETIME de MariaDB."""
+    if dt.tzinfo is None:
+        return dt
+    return dt.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _get_ranked_datasets_in_range(
+    session,
+    record_model,
+    date_column,
+    start_date: datetime,
+    end_date: datetime,
+    limit: Optional[int] = None,
+    only_synchronized: bool = True,
+) -> list[dict]:
+    """Agrega eventos en BD dentro de [start_date, end_date] evitando N+1 y conteos multiplicados."""
+    if limit is not None and limit <= 0:
+        return []
+
+    start_utc = _normalize_utc_naive(start_date)
+    end_utc = _normalize_utc_naive(end_date)
+    if start_utc > end_utc:
+        return []
+
+    # Subconsulta escalar correlacionada: obtiene el primer Author (menor id) sin
+    # multiplicar filas en la agregación cuando un dataset tiene varios autores.
+    main_author_subq = (
+        session.query(Author.name)
+        .filter(Author.ds_meta_data_id == DSMetaData.id)
+        .order_by(Author.id.asc())
+        .limit(1)
+        .correlate(DSMetaData)
+        .scalar_subquery()
+    )
+
+    total_col = func.count(record_model.id).label("total")
+    query = (
+        session.query(
+            DataSet.id.label("dataset_id"),
+            DSMetaData.title.label("title"),
+            main_author_subq.label("main_author"),
+            total_col,
+            DSMetaData.dataset_doi.label("dataset_doi"),
+        )
+        .select_from(record_model)
+        .join(DataSet, record_model.dataset_id == DataSet.id)
+        .join(DSMetaData, DataSet.ds_meta_data_id == DSMetaData.id)
+        .filter(date_column >= start_utc, date_column <= end_utc)
+    )
+
+    if only_synchronized:
+        query = query.filter(DSMetaData.dataset_doi.isnot(None))
+
+    query = query.group_by(
+        DataSet.id,
+        DSMetaData.id,
+        DSMetaData.title,
+        DSMetaData.dataset_doi,
+        DataSet.created_at,
+    ).order_by(desc(total_col), desc(DataSet.created_at), DataSet.id.asc())
+
+    if limit is not None:
+        query = query.limit(limit)
+
+    return [
+        {
+            "dataset_id": int(row.dataset_id),
+            "title": row.title,
+            "main_author": row.main_author,
+            "total": int(row.total),
+            "dataset_doi": row.dataset_doi,
+        }
+        for row in query.all()
+    ]
+
+
 class AuthorRepository(BaseRepository):
     def __init__(self):
         super().__init__(Author)
@@ -36,6 +113,24 @@ class DSDownloadRecordRepository(BaseRepository):
             .all()
         )
         return {dataset_id: int(count) for dataset_id, count in rows}
+
+    def get_top_datasets_in_range(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        limit: Optional[int] = None,
+        only_synchronized: bool = True,
+    ) -> list[dict]:
+        """Devuelve el ranking de datasets por descargas en [start_date, end_date]."""
+        return _get_ranked_datasets_in_range(
+            session=self.session,
+            record_model=self.model,
+            date_column=self.model.download_date,
+            start_date=start_date,
+            end_date=end_date,
+            limit=limit,
+            only_synchronized=only_synchronized,
+        )
 
 
 class DSMetaDataRepository(BaseRepository):
@@ -66,6 +161,24 @@ class DSViewRecordRepository(BaseRepository):
             dataset_id=dataset.id,
             view_date=datetime.now(timezone.utc),
             view_cookie=user_cookie,
+        )
+
+    def get_top_datasets_in_range(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        limit: Optional[int] = None,
+        only_synchronized: bool = True,
+    ) -> list[dict]:
+        """Devuelve el ranking de datasets por visualizaciones en [start_date, end_date]."""
+        return _get_ranked_datasets_in_range(
+            session=self.session,
+            record_model=self.model,
+            date_column=self.model.view_date,
+            start_date=start_date,
+            end_date=end_date,
+            limit=limit,
+            only_synchronized=only_synchronized,
         )
 
 
