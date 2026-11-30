@@ -473,7 +473,8 @@ def test_index_trending_card_preserves_selenium_xpath_isolation(test_app, test_c
     html = test_client.get("/").get_data(as_text=True)
     card_html = _extract_trending_card(html)
 
-    assert re.search(r"<h2\b[^>]*>.*?<a\b[^>]*href=[\"'][^\"']*/doi/", card_html, re.DOTALL) is None
+    h2_contents = re.findall(r"<h2\b[^>]*>(.*?)</h2>", card_html, re.DOTALL)
+    assert h2_contents
+    assert all("/doi/" not in h2_body for h2_body in h2_contents)
     assert html.index("<b>Latest</b> datasets") < html.index("<b>Trending datasets</b>")
     assert html.index("<b>Trending datasets</b>") < html.index("<b>Hub statistics</b>")
-
