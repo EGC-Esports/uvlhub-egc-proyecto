@@ -18,6 +18,7 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 | DEC-003 | [DEC-003-comunicacion-y-reuniones.md](decisiones/DEC-003-comunicacion-y-reuniones.md) | Aceptada | Canales de comunicación, cadencia de reuniones y resumen semanal |
 | DEC-004 | [DEC-004-tareas-y-ci.md](decisiones/DEC-004-tareas-y-ci.md) | Aceptada | Gestión de tareas en GitHub Projects, EGCFlow, pruebas y CI/CD |
 | DEC-005 | [DEC-005-hooks-workflows-metodologia.md](decisiones/DEC-005-hooks-workflows-metodologia.md) | Aceptada | Definición operativa de hooks locales, workflows de GitHub Actions y metodología de trabajo |
+| DEC-006 | [DEC-006-bloque-related-datasets-y-documentacion.md](decisiones/DEC-006-bloque-related-datasets-y-documentacion.md) | Aceptada | Decisiones de diseño del bloque visual *Related datasets*, límites, borradores y ubicación de la documentación (#25) |
 
 ## Cómo añadir una nueva entrada
 
