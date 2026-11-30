@@ -120,6 +120,82 @@
 
                 <div class="col-12">
 
+                    <div class="card" id="trending-datasets-card">
+
+                        <div class="card-body">
+
+                            <h2><b>Trending datasets</b></h2>
+
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Trending metric">
+                                    <a href="{{ url_for('public.index', trending_metric='downloads', trending_period=trending_period) }}"
+                                       class="btn {% if trending_metric == 'downloads' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+                                       {% if trending_metric == 'downloads' %}aria-current="true"{% endif %}>
+                                        Downloads
+                                    </a>
+                                    <a href="{{ url_for('public.index', trending_metric='views', trending_period=trending_period) }}"
+                                       class="btn {% if trending_metric == 'views' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+                                       {% if trending_metric == 'views' %}aria-current="true"{% endif %}>
+                                        Views
+                                    </a>
+                                </div>
+
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Trending period">
+                                    <a href="{{ url_for('public.index', trending_metric=trending_metric, trending_period='week') }}"
+                                       class="btn {% if trending_period == 'week' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+                                       {% if trending_period == 'week' %}aria-current="true"{% endif %}>
+                                        Last 7 days
+                                    </a>
+                                    <a href="{{ url_for('public.index', trending_metric=trending_metric, trending_period='month') }}"
+                                       class="btn {% if trending_period == 'month' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+                                       {% if trending_period == 'month' %}aria-current="true"{% endif %}>
+                                        Last 30 days
+                                    </a>
+                                </div>
+                            </div>
+
+                            {% if trending_datasets %}
+                                <ol class="list-group list-group-flush mb-0" id="trending-datasets-list">
+                                    {% for item in trending_datasets %}
+                                        <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
+                                            <div class="me-2">
+                                                <span class="badge bg-light text-dark border me-1">#{{ loop.index }}</span>
+                                                {% if item.dataset_doi %}
+                                                    <a href="{{ url_for('dataset.subdomain_index', doi=item.dataset_doi) }}"
+                                                       class="fw-semibold text-decoration-none">
+                                                        {{ item.title }}
+                                                    </a>
+                                                {% else %}
+                                                    <span class="fw-semibold">{{ item.title }}</span>
+                                                {% endif %}
+                                                {% if item.main_author %}
+                                                    <div class="small text-muted">{{ item.main_author }}</div>
+                                                {% endif %}
+                                            </div>
+                                            <span class="badge bg-secondary text-nowrap">
+                                                {% if trending_metric == 'downloads' %}
+                                                    {{ item.total }} {{ 'download' if item.total == 1 else 'downloads' }}
+                                                {% else %}
+                                                    {{ item.total }} {{ 'view' if item.total == 1 else 'views' }}
+                                                {% endif %}
+                                            </span>
+                                        </li>
+                                    {% endfor %}
+                                </ol>
+                            {% else %}
+                                <p class="text-muted mb-0" id="trending-datasets-empty">
+                                    No trending datasets in this period yet.
+                                </p>
+                            {% endif %}
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="col-12">
+
                 <div class="card">
 
                     <div class="card-body">
