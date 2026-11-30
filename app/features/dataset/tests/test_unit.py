@@ -208,3 +208,31 @@ def test_recommendation_recency_handles_naive_and_missing_dates():
     assert DataSetService._calculate_recency_factor(None, now=now) == 0.0
     assert DataSetService._calculate_recency_factor(naive_same_time, now=now) == pytest.approx(1.0)
     assert DataSetService._to_utc_timestamp(None) == 0.0
+
+
+def test_resolve_trending_window_computes_exact_rolling_utc_windows():
+    cet_now = datetime(2026, 11, 30, 14, 0, tzinfo=timezone(timedelta(hours=2)))
+    naive_now = datetime(2026, 11, 30, 12, 0)
+
+    week_start, week_end = DataSetService._resolve_trending_window("week", now=cet_now)
+    month_start, month_end = DataSetService._resolve_trending_window("month", now=naive_now)
+
+    assert week_end == datetime(2026, 11, 30, 12, 0)
+    assert week_start == datetime(2026, 11, 23, 12, 0)
+    assert week_end.tzinfo is None and week_start.tzinfo is None
+
+    assert month_end == datetime(2026, 11, 30, 12, 0)
+    assert month_start == datetime(2026, 10, 31, 12, 0)
+
+
+def test_get_trending_datasets_validates_metric_period_and_non_positive_limit():
+    service = DataSetService()
+
+    with pytest.raises(ValueError, match="metric"):
+        service.get_trending_datasets(metric="stars", period="week")
+
+    with pytest.raises(ValueError, match="period"):
+        service.get_trending_datasets(metric="downloads", period="year")
+
+    assert service.get_trending_datasets(metric="downloads", period="week", limit=0) == []
+    assert service.get_trending_datasets(metric="views", period="month", limit=-2) == []
