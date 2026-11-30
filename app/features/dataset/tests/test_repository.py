@@ -7,6 +7,7 @@ import pytest
 from app.features.auth.repositories import UserRepository
 from app.features.dataset.models import PublicationType
 from app.features.dataset.repositories import (
+    AuthorRepository,
     DataSetRepository,
     DOIMappingRepository,
     DSDownloadRecordRepository,
@@ -21,7 +22,7 @@ def _make_user(email):
     return UserRepository().create(email=email, password="secret")
 
 
-def _make_dataset(user, title="Sample dataset", doi=None, created_at=None):
+def _make_dataset(user, title="Sample dataset", doi=None, created_at=None, authors=None):
     meta = DSMetaDataRepository().create(
         title=title,
         description=f"Description for {title}",
@@ -29,6 +30,8 @@ def _make_dataset(user, title="Sample dataset", doi=None, created_at=None):
         dataset_doi=doi,
         tags="tag1,tag2",
     )
+    for author_name in authors or []:
+        AuthorRepository().create(name=author_name, ds_meta_data_id=meta.id)
     return DataSetRepository().create(
         user_id=user.id,
         ds_meta_data_id=meta.id,
@@ -226,3 +229,143 @@ def test_count_downloads_by_dataset_ids_aggregates_per_dataset(test_app, clean_d
         counts = repo.count_downloads_by_dataset_ids([ds1.id, ds2.id, ds3.id])
         assert counts == {ds1.id: 3, ds2.id: 1}
         assert repo.count_downloads_by_dataset_ids([]) == {}
+
+
+def _seed_events(repo_cls, date_field, dataset, dates, user_id=None):
+    repo = repo_cls()
+    cookie_field = "download_cookie" if date_field == "download_date" else "view_cookie"
+    for idx, event_dt in enumerate(dates):
+        repo.create(
+            user_id=user_id,
+            dataset_id=dataset.id,
+            **{date_field: event_dt, cookie_field: f"{date_field}-{dataset.id}-{idx}"},
+        )
+
+
+@pytest.mark.parametrize(
+    "repo_cls, date_field",
+    [
+        (DSDownloadRecordRepository, "download_date"),
+        (DSViewRecordRepository, "view_date"),
+    ],
+)
+def test_top_datasets_in_range_filters_boundaries_future_and_unpublished(
+    test_app, clean_database, repo_cls, date_field
+):
+    with test_app.app_context():
+        owner = _make_user("trending-repo@example.com")
+        now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+        start = now - timedelta(days=7)
+
+        ds_in = _make_dataset(owner, title="In Window", doi="10.1234/in", authors=["Ada Lovelace"])
+        ds_bounds = _make_dataset(owner, title="Exact Bounds", doi="10.1234/bounds", authors=["Alan Turing"])
+        ds_outside = _make_dataset(owner, title="Outside Only", doi="10.1234/out", authors=["Grace Hopper"])
+        ds_draft = _make_dataset(owner, title="Draft", doi=None, authors=["Draft Author"])
+
+        _seed_events(repo_cls, date_field, ds_in, [now - timedelta(days=2), now - timedelta(days=4), now])
+        # Ambos extremos [start, now] se incluyen; 1s antes o 1s futuro se excluyen.
+        _seed_events(
+            repo_cls,
+            date_field,
+            ds_bounds,
+            [start - timedelta(seconds=1), start, now, now + timedelta(seconds=1)],
+        )
+        _seed_events(
+            repo_cls,
+            date_field,
+            ds_outside,
+            [start - timedelta(days=1), now + timedelta(days=1)],
+        )
+        _seed_events(repo_cls, date_field, ds_draft, [now - timedelta(days=1)] * 5)
+
+        ranking = repo_cls().get_top_datasets_in_range(start, now)
+
+        assert ranking == [
+            {
+                "dataset_id": ds_in.id,
+                "title": "In Window",
+                "main_author": "Ada Lovelace",
+                "total": 3,
+                "dataset_doi": "10.1234/in",
+            },
+            {
+                "dataset_id": ds_bounds.id,
+                "title": "Exact Bounds",
+                "main_author": "Alan Turing",
+                "total": 2,
+                "dataset_doi": "10.1234/bounds",
+            },
+        ]
+
+
+@pytest.mark.parametrize(
+    "repo_cls, date_field",
+    [
+        (DSDownloadRecordRepository, "download_date"),
+        (DSViewRecordRepository, "view_date"),
+    ],
+)
+def test_top_datasets_in_range_picks_first_author_without_multiplying_counts(
+    test_app, clean_database, repo_cls, date_field
+):
+    with test_app.app_context():
+        owner = _make_user("authors-repo@example.com")
+        now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+        start = now - timedelta(days=30)
+
+        ds_multi = _make_dataset(
+            owner,
+            title="Multi Author",
+            doi="10.1234/multi",
+            authors=["Primary, Author", "Secondary, Author", "Third, Author"],
+        )
+        ds_none = _make_dataset(owner, title="No Author", doi="10.1234/noauth", authors=[])
+
+        _seed_events(repo_cls, date_field, ds_multi, [now - timedelta(days=1), now - timedelta(days=10)])
+        _seed_events(repo_cls, date_field, ds_none, [now - timedelta(days=5)])
+
+        ranking = repo_cls().get_top_datasets_in_range(start, now)
+
+        assert ranking == [
+            {
+                "dataset_id": ds_multi.id,
+                "title": "Multi Author",
+                "main_author": "Primary, Author",
+                "total": 2,
+                "dataset_doi": "10.1234/multi",
+            },
+            {
+                "dataset_id": ds_none.id,
+                "title": "No Author",
+                "main_author": None,
+                "total": 1,
+                "dataset_doi": "10.1234/noauth",
+            },
+        ]
+
+
+def test_top_datasets_in_range_handles_ties_limits_and_invalid_ranges(test_app, clean_database):
+    with test_app.app_context():
+        owner = _make_user("ties@example.com")
+        now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+        start = now - timedelta(days=7)
+
+        repo = DSDownloadRecordRepository()
+        assert repo.get_top_datasets_in_range(start, now) == []
+
+        ds_older = _make_dataset(owner, title="Older Tie", doi="10.1234/t1", created_at=now - timedelta(days=5))
+        ds_newer_a = _make_dataset(owner, title="Newer A", doi="10.1234/t2", created_at=now - timedelta(days=1))
+        ds_newer_b = _make_dataset(owner, title="Newer B", doi="10.1234/t3", created_at=now - timedelta(days=1))
+
+        for ds in (ds_older, ds_newer_a, ds_newer_b):
+            _seed_events(DSDownloadRecordRepository, "download_date", ds, [now - timedelta(hours=2), now])
+
+        # Empate en total=2: primero los más recientes (created_at DESC), y a igual fecha menor id.
+        all_rows = repo.get_top_datasets_in_range(start, now)
+        assert [row["dataset_id"] for row in all_rows] == [ds_newer_a.id, ds_newer_b.id, ds_older.id]
+
+        top_two = repo.get_top_datasets_in_range(start, now, limit=2)
+        assert [row["dataset_id"] for row in top_two] == [ds_newer_a.id, ds_newer_b.id]
+
+        assert repo.get_top_datasets_in_range(start, now, limit=0) == []
+        assert repo.get_top_datasets_in_range(now, start) == []
