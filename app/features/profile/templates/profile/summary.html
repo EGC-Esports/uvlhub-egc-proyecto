@@ -7,12 +7,29 @@
 
 <h1 class="h3 mb-3">User profile</h1>
 
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      {% set alert_class = 'danger' if category == 'error' else category %}
+      <div class="row">
+        <div class="col-12 mb-3">
+          <div class="alert alert-{{ alert_class }}" role="alert">
+            <div class="alert-message">
+              <p class="mb-0">{{ message }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
 <div class="row">
 
-    <div class="col-12 col-md-8 col-lg-6"> 
+    <div class="col-12 col-md-8 col-lg-6 mb-3">
 
-        <div class="card shadow-sm" > 
-            <div class="card-header card-dark"> 
+        <div class="card shadow-sm h-100">
+            <div class="card-header card-dark">
                 <h5 class="card-title mb-0" style="color: white; font-size: 15px;">Profile Information</h5>
             </div>
             <div class="card-body">
@@ -23,7 +40,116 @@
                 <p class="card-text h5"><i class="fa fa-envelope"></i> <strong>Email:</strong> {{user.email}}</p>
                 <p class="card-text h5"><i class="fa fa-database"></i> <strong>Uploaded datasets:</strong> {{ total_datasets }} datasets</p>
             </div>
-            
+        </div>
+
+    </div>
+
+    <div class="col-12 col-md-8 col-lg-6 mb-3">
+
+        <div class="card shadow-sm h-100" id="two-factor-card">
+            <div class="card-header card-dark d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0" style="color: white; font-size: 15px;">Two-Factor Authentication (2FA)</h5>
+                {% if two_factor_enabled %}
+                    <span class="badge bg-success" id="two-factor-status">Enabled</span>
+                {% elif two_factor_pending %}
+                    <span class="badge bg-warning text-dark" id="two-factor-status">Pending verification</span>
+                {% else %}
+                    <span class="badge bg-secondary" id="two-factor-status">Disabled</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+
+                {% if recovery_codes is not none %}
+                    <div class="alert alert-success" role="alert">
+                        <strong>Two-factor authentication is now enabled.</strong>
+                        Save these recovery codes in a safe place. They are shown only once and each code can only be used once if you lose access to your authenticator app.
+                    </div>
+
+                    <div class="bg-light border rounded p-3 mb-3" id="recovery-codes-box">
+                        <div class="row row-cols-2 g-2">
+                            {% for code in recovery_codes %}
+                                <div class="col">
+                                    <code class="fs-6 text-dark">{{ code }}</code>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <a href="{{ url_for('profile.my_profile') }}" class="btn btn-primary">
+                        Return to profile
+                    </a>
+
+                {% elif two_factor_enabled %}
+                    <p class="mb-2">
+                        Your account is protected with TOTP two-factor authentication.
+                    </p>
+                    <p class="text-muted mb-3">
+                        Remaining recovery codes: <strong id="remaining-recovery-codes">{{ remaining_recovery_codes }}</strong>
+                    </p>
+
+                    <form method="POST" action="{{ url_for('profile.disable_two_factor') }}" id="disable-2fa-form" novalidate>
+                        {{ disable_form.hidden_tag() }}
+                        <div class="mb-3">
+                            {{ disable_form.code.label(class="form-label", for="disable-totp-code") }}
+                            {{ disable_form.code(class="form-control", id="disable-totp-code", placeholder="Enter current 6-digit code", autocomplete="one-time-code", inputmode="numeric", required=true, value="") }}
+                            {% for error in disable_form.code.errors %}
+                                <span class="text-danger small">{{ error }}</span>
+                            {% endfor %}
+                        </div>
+                        <button type="submit" class="btn btn-outline-danger" id="disable-2fa-button">
+                            Disable 2FA
+                        </button>
+                    </form>
+
+                {% elif two_factor_pending %}
+                    <div class="alert alert-warning" role="alert">
+                        <strong>Two-factor authentication is not enabled yet.</strong>
+                        Scan the QR code below with your authenticator app and enter the 6-digit verification code to complete activation.
+                    </div>
+
+                    <div class="text-center mb-3">
+                        <img src="{{ totp_qr_data_uri }}" alt="TOTP QR code" id="totp-qr-image" class="img-fluid border rounded p-2 bg-white">
+                    </div>
+
+                    <p class="mb-3">
+                        Can't scan the QR code? Enter this key manually:
+                        <code id="totp-manual-secret">{{ totp_manual_secret }}</code>
+                    </p>
+
+                    <form method="POST" action="{{ url_for('profile.enable_two_factor') }}" id="enable-2fa-form" novalidate>
+                        {{ enable_form.hidden_tag() }}
+                        <div class="mb-3">
+                            {{ enable_form.code.label(class="form-label", for="enable-totp-code") }}
+                            {{ enable_form.code(class="form-control", id="enable-totp-code", placeholder="Enter 6-digit verification code", autocomplete="one-time-code", inputmode="numeric", required=true, value="") }}
+                            {% for error in enable_form.code.errors %}
+                                <span class="text-danger small">{{ error }}</span>
+                            {% endfor %}
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="enable-2fa-button">
+                            Verify and enable 2FA
+                        </button>
+                    </form>
+
+                    <form method="POST" action="{{ url_for('profile.cancel_two_factor_setup') }}" id="cancel-2fa-form" class="mt-2">
+                        {{ cancel_form.hidden_tag() }}
+                        <button type="submit" class="btn btn-link btn-sm text-muted px-0" id="cancel-2fa-button">
+                            Cancel setup
+                        </button>
+                    </form>
+
+                {% else %}
+                    <p class="mb-3">
+                        Add an extra layer of security to your account using a TOTP authenticator app (such as Google Authenticator or Authy).
+                    </p>
+                    <form method="POST" action="{{ url_for('profile.setup_two_factor') }}" id="setup-2fa-form">
+                        {{ setup_form.hidden_tag() }}
+                        <button type="submit" class="btn btn-primary" id="setup-2fa-button">
+                            Enable 2FA
+                        </button>
+                    </form>
+                {% endif %}
+
+            </div>
         </div>
 
     </div>
