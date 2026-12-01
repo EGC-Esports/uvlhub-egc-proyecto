@@ -1,4 +1,4 @@
-# DEC-007: Almacenamiento en memoria y restricción de extensiones (CSV/UVL) en fakenodo
+# DEC-008: Almacenamiento en memoria y restricción de extensiones (CSV/UVL) en fakenodo
 
 - **Fecha:** 1 de diciembre de 2026
 - **Estado:** propuesta (pendiente de aprobación del equipo)
