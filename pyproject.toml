@@ -19,7 +19,10 @@ features = [
     "team",
     "zenodo",
 ]
+# fakenodo (a fictitious Zenodo) must stay out of production: the application
+# calls it over HTTP, and a single gunicorn worker would wait for itself (DEC-006).
 features_dev = [
+    "fakenodo",
     "webhook",
 ]
 # webhook is deliberately in BOTH env lists: production needs /webhook/deploy
