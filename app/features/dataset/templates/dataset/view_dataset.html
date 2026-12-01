@@ -186,6 +186,57 @@
 
         </div>
 
+        {% if related_datasets %}
+        <div class="card" id="related-datasets-card">
+
+            <div class="card-body">
+
+                <h3 class="mb-3">Related datasets</h3>
+
+                <div class="d-flex flex-column gap-3" id="related-datasets-list">
+                    {% for related in related_datasets %}
+                    <div class="border rounded p-3 related-dataset-item">
+                        <div class="d-flex align-items-start justify-content-between gap-2">
+                            <div class="fw-semibold">
+                                {% if related.ds_meta_data.dataset_doi %}
+                                <a href="{{ url_for('dataset.subdomain_index', doi=related.ds_meta_data.dataset_doi) }}"
+                                   class="text-decoration-none">
+                                    {{ related.ds_meta_data.title }}
+                                </a>
+                                {% else %}
+                                <span>{{ related.ds_meta_data.title }}</span>
+                                {% endif %}
+                            </div>
+                            <span class="badge bg-secondary text-nowrap">
+                                {{ related.get_cleaned_publication_type() }}
+                            </span>
+                        </div>
+
+                        {% if related.ds_meta_data.authors %}
+                        <div class="small text-muted mt-1">
+                            {{ related.ds_meta_data.authors[:3] | map(attribute='name') | join(', ') }}{% if related.ds_meta_data.authors|length > 3 %} et al.{% endif %}
+                        </div>
+                        {% endif %}
+
+                        {% if related.ds_meta_data.tags %}
+                        {% set related_tags = related.ds_meta_data.tags.split(',') | map('trim') | reject('equalto', '') | list %}
+                        {% if related_tags %}
+                        <div class="mt-2 d-flex flex-wrap gap-1">
+                            {% for tag in related_tags[:4] %}
+                            <span class="badge bg-light text-dark border">{{ tag }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+
+            </div>
+
+        </div>
+        {% endif %}
+
         <div class="card">
 
             <div class="card-body">
