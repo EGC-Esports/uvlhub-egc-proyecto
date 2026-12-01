@@ -19,7 +19,8 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 | DEC-004 | [DEC-004-tareas-y-ci.md](decisiones/DEC-004-tareas-y-ci.md) | Aceptada | Gestión de tareas en GitHub Projects, EGCFlow, pruebas y CI/CD |
 | DEC-005 | [DEC-005-hooks-workflows-metodologia.md](decisiones/DEC-005-hooks-workflows-metodologia.md) | Aceptada | Definición operativa de hooks locales, workflows de GitHub Actions y metodología de trabajo |
 | DEC-006 | [DEC-006-fakenodo-como-feature.md](decisiones/DEC-006-fakenodo-como-feature.md) | Propuesta (pendiente de aprobación del equipo) | fakenodo como feature de desarrollo, conectada con `ZENODO_API_URL` |
-| DEC-007 | [DEC-007-fakenodo-almacenamiento-y-extensiones.md](decisiones/DEC-007-fakenodo-almacenamiento-y-extensiones.md) | Propuesta (pendiente de aprobación del equipo) | Almacenamiento en memoria y restricción a archivos CSV/UVL en fakenodo |
+| DEC-007 | [DEC-007-bloque-related-datasets-y-documentacion.md](decisiones/DEC-007-bloque-related-datasets-y-documentacion.md) | Aceptada | Decisiones de diseño del bloque visual *Related datasets*, límites, borradores y ubicación de la documentación (#25) |
+| DEC-008 | [DEC-008-fakenodo-almacenamiento-y-extensiones.md](decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md) | Propuesta (pendiente de aprobación del equipo) | Almacenamiento en memoria y restricción a archivos CSV/UVL en fakenodo |
 
 ## Cómo añadir una nueva entrada
 
