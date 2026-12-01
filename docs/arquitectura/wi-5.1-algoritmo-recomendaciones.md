@@ -3,7 +3,7 @@
 - **Issues:** `#24` (`WI-5.1` / `WI209-1`) y `#25` (`WI-5.2` / `WI209-2`), sub-issues de `#5` (*Automatic dataset recommendations*, issue `#209` original).
 - **Ramas:** `feat/24-algoritmo-recomendaciones` (integrada en `trunk`) y `feat/25-bloque-ui-docs-recomendaciones`.
 - **Autores:** Raúl Jiménez Pérez (`@RaulJimPer`), Rocío Morato Aguilar (`@Rma816`).
-- **Decisiones registradas:** [DEC-006](../diario/decisiones/DEC-006-bloque-related-datasets-y-documentacion.md).
+- **Decisiones registradas:** [DEC-007](../diario/decisiones/DEC-007-bloque-related-datasets-y-documentacion.md).
 
 ---
 

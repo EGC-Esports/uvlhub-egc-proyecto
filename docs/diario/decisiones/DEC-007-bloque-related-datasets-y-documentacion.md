@@ -1,4 +1,4 @@
-# DEC-006: Diseño del bloque 'Related datasets' y documentación de recomendaciones
+# DEC-007: Diseño del bloque 'Related datasets' y documentación de recomendaciones
 
 - **Fecha:** 30 de noviembre de 2026
 - **Estado:** aceptada
