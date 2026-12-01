@@ -64,3 +64,72 @@ def test_missing_access_token_leaves_the_param_empty(monkeypatch):
     service = _service(monkeypatch, FLASK_ENV="development")
     assert service.ZENODO_ACCESS_TOKEN is None
     assert service.params == {"access_token": None}
+
+
+@pytest.mark.parametrize("raw_value", ["", "   "])
+def test_empty_api_url_falls_back_to_environment_default(monkeypatch, raw_value):
+    dev_service = _service(monkeypatch, FLASK_ENV="development", ZENODO_API_URL=raw_value)
+    prod_service = _service(monkeypatch, FLASK_ENV="production", ZENODO_API_URL=raw_value)
+
+    assert dev_service.ZENODO_API_URL == SANDBOX_URL
+    assert prod_service.ZENODO_API_URL == PRODUCTION_URL
+
+
+def test_record_url_uses_live_zenodo_records_in_production(monkeypatch):
+    service = _service(monkeypatch, FLASK_ENV="production")
+    assert service.get_record_url(42) == "https://zenodo.org/records/42"
+
+
+@pytest.mark.parametrize("flask_env", ["development", "testing"])
+def test_record_url_uses_sandbox_records_in_development_and_testing(monkeypatch, flask_env):
+    service = _service(monkeypatch, FLASK_ENV=flask_env)
+    assert service.get_record_url(42) == "https://sandbox.zenodo.org/records/42"
+
+
+def test_record_url_points_to_fakenodo_deposition_endpoint(monkeypatch):
+    service = _service(
+        monkeypatch,
+        FLASK_ENV="development",
+        ZENODO_API_URL="http://localhost:5000/fakenodo/api/deposit/depositions",
+    )
+    assert service.get_record_url(42) == "http://localhost:5000/fakenodo/api/deposit/depositions/42"
+
+
+def test_record_url_strips_trailing_slash_without_double_slash(monkeypatch):
+    service = _service(
+        monkeypatch,
+        FLASK_ENV="development",
+        ZENODO_API_URL="http://localhost:5000/fakenodo/api/deposit/depositions/",
+    )
+    assert service.get_record_url(42) == "http://localhost:5000/fakenodo/api/deposit/depositions/42"
+
+
+def test_record_url_supports_custom_non_zenodo_service(monkeypatch):
+    service = _service(
+        monkeypatch,
+        FLASK_ENV="production",
+        ZENODO_API_URL="https://example.test/custom/depositions/",
+    )
+    assert service.get_record_url(42) == "https://example.test/custom/depositions/42"
+
+
+@pytest.mark.parametrize(
+    ("flask_env", "expected"),
+    [
+        ("production", "https://zenodo.org/records/42"),
+        ("development", "https://sandbox.zenodo.org/records/42"),
+        ("testing", "https://sandbox.zenodo.org/records/42"),
+    ],
+)
+def test_record_url_falls_back_to_default_when_api_url_is_empty(monkeypatch, flask_env, expected):
+    service = _service(monkeypatch, FLASK_ENV=flask_env, ZENODO_API_URL="")
+    assert service.get_record_url(42) == expected
+
+
+def test_record_url_returns_none_when_deposition_id_is_none(monkeypatch):
+    service = _service(
+        monkeypatch,
+        FLASK_ENV="development",
+        ZENODO_API_URL="http://localhost:5000/fakenodo/api/deposit/depositions",
+    )
+    assert service.get_record_url(None) is None
