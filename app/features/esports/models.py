@@ -1,12 +1,15 @@
-from sqlalchemy.orm import declared_attr
+from datetime import datetime
+
+from sqlalchemy.orm import declared_attr, validates
 
 from app import db
 from app.features.dataset.models import BaseDataset
 
 CSV_DELIMITER = ";"
+MATCH_DATE_FORMAT = "%d/%m/%Y %H:%M:%S"
+_LEGACY_MATCH_DATE_FORMAT = "%d/%m/%Y %H:%M"
 
 CSV_COLUMNS = (
-    "row_id",
     "match_date",
     "event_name",
     "event_stage",
@@ -35,7 +38,6 @@ CSV_COLUMNS = (
 
 _INTEGER_COLUMNS = frozenset(
     {
-        "row_id",
         "team1_map_score",
         "team2_map_score",
         "team1_total_rounds",
@@ -55,11 +57,28 @@ _INTEGER_COLUMNS = frozenset(
 _FLOAT_COLUMNS = frozenset({"hs_percent"})
 
 
+def _parse_match_date(value):
+    if value is None or isinstance(value, datetime):
+        return value
+    if not isinstance(value, str):
+        raise TypeError("match_date debe ser una cadena o un datetime")
+
+    value = value.strip()
+    if not value:
+        return None
+    for date_format in (MATCH_DATE_FORMAT, _LEGACY_MATCH_DATE_FORMAT):
+        try:
+            return datetime.strptime(value, date_format)
+        except ValueError:
+            continue
+    raise ValueError(f"match_date debe tener el formato {MATCH_DATE_FORMAT}")
+
+
 class EsportsDataset(BaseDataset):
     """Dataset de partidos de Esports en formato CSV (dominio Valorant, DEC-001).
 
-    Hereda de ``BaseDataset`` y recoge las 25 columnas del esquema CSV definido
-    en ``docs/dataset-valorant.md``, además del juego (``Valorant`` por defecto).
+    Hereda de ``BaseDataset`` y recoge las 24 columnas del esquema CSV definido
+    en ``docs/dataset-valorant.md``.
     """
 
     __tablename__ = "esports_dataset"
@@ -68,11 +87,8 @@ class EsportsDataset(BaseDataset):
     def ds_meta_data(cls):
         return db.relationship("DSMetaData", backref=db.backref("esports_dataset", uselist=False))
 
-    game = db.Column(db.String(64), nullable=False, default="Valorant")
-
     # ── Columnas del CSV de partidos (docs/dataset-valorant.md) ─────────
-    row_id = db.Column(db.Integer, nullable=True)
-    match_date = db.Column(db.String(64), nullable=True)
+    match_date = db.Column(db.DateTime, nullable=True)
     event_name = db.Column(db.String(255), nullable=True)
     event_stage = db.Column(db.String(255), nullable=True)
     team1 = db.Column(db.String(120), nullable=True)
@@ -99,9 +115,12 @@ class EsportsDataset(BaseDataset):
 
     def __init__(self, **kwargs):
         csv_files = kwargs.pop("csv_files", None)
-        kwargs.setdefault("game", "Valorant")
         super().__init__(**kwargs)
         self.csv_files = list(csv_files) if csv_files is not None else []
+        
+    @validates("match_date")
+    def _validate_match_date(self, key, value):
+        return _parse_match_date(value)
 
     def files(self):
         """Ficheros CSV asociados al dataset."""
@@ -123,6 +142,8 @@ class EsportsDataset(BaseDataset):
                 parsed[column] = int(raw_value)
             elif column in _FLOAT_COLUMNS:
                 parsed[column] = float(raw_value)
+            elif column == "match_date":
+                parsed[column] = _parse_match_date(str(raw_value).strip())
             else:
                 parsed[column] = str(raw_value).strip()
         return parsed
@@ -135,8 +156,9 @@ class EsportsDataset(BaseDataset):
         return cls(**data)
 
     def csv_fields_to_dict(self) -> dict:
-        """Devuelve un diccionario con los 25 campos del CSV de partidos."""
-        return {column: getattr(self, column) for column in CSV_COLUMNS}
+        """Devuelve un diccionario con los 24 campos del CSV de partidos."""
+        fields = {column: getattr(self, column) for column in CSV_COLUMNS}
+        return fields
 
     def __repr__(self):
         return f"EsportsDataset<{self.id}>"
