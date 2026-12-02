@@ -1,9 +1,9 @@
-# DEC-008: Enlaces dinámicos a registros de Zenodo y FakeNode desde `ZENODO_API_URL`
+# DEC-009: Enlaces dinámicos a registros de Zenodo y FakeNode desde `ZENODO_API_URL`
 
 - **Fecha:** 1 de diciembre de 2026
 - **Estado:** aceptada
 - **Participantes:** Rocío Morato Aguilar (@Rma816)
-- **Relacionado con:** issue #17 (`WI-2.4` / `WI177-4`), issue padre #2 (`WI-fakenodo`), [DEC-006](./DEC-006-fakenodo-como-feature.md), [wi-2-fakenodo-justificacion-y-enlaces.md](../../arquitectura/wi-2-fakenodo-justificacion-y-enlaces.md)
+- **Relacionado con:** issue #17 (`WI-2.4` / `WI177-4`), issue padre #2 (`WI-fakenodo`), [DEC-006](./DEC-006-fakenodo-como-feature.md), [DEC-008](./DEC-008-fakenodo-almacenamiento-y-extensiones.md), [wi-2-fakenodo-justificacion-y-enlaces.md](../../arquitectura/wi-2-fakenodo-justificacion-y-enlaces.md)
 
 ## Contexto
 
