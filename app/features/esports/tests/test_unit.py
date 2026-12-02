@@ -1,6 +1,7 @@
 """Unit tests for the esports feature — pure logic, no Flask app, no database."""
 
 import csv
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,9 +27,8 @@ def test_esports_dataset_inherits_from_base_dataset():
     assert EsportsDataset.__table__.name == "esports_dataset"
 
 
-def test_esports_dataset_defines_all_25_documented_csv_columns():
+def test_esports_dataset_defines_all_24_documented_csv_columns():
     expected_columns = (
-        "row_id",
         "match_date",
         "event_name",
         "event_stage",
@@ -55,19 +55,32 @@ def test_esports_dataset_defines_all_25_documented_csv_columns():
         "defuses",
     )
     assert CSV_COLUMNS == expected_columns
-    assert len(CSV_COLUMNS) == 25
+    assert len(CSV_COLUMNS) == 24
 
     table_columns = {column.name for column in EsportsDataset.__table__.columns}
-    base_columns = {"id", "user_id", "ds_meta_data_id", "created_at", "game"}
+    base_columns = {"id", "user_id", "ds_meta_data_id", "created_at"}
     assert base_columns.issubset(table_columns)
     assert set(CSV_COLUMNS).issubset(table_columns)
 
+   
+def test_match_date_csv_value_is_parsed_as_datetime_and_private_attribute_is_not_a_column():
+    parsed = EsportsDataset.parse_csv_row({"match_date": "08/01/2022 15:30:45"})
 
-def test_esports_dataset_stores_match_fields_and_defaults_game_to_valorant():
+    assert parsed["match_date"] == datetime(2022, 1, 8, 15, 30, 45)
+    assert EsportsDataset.__table__.c.match_date.type.python_type is datetime
+    assert "_match_date" not in {column.name for column in EsportsDataset.__table__.columns}
+
+
+def test_model_converts_match_date_text_when_assigned_directly():
+    dataset = EsportsDataset(match_date="08/01/2022 15:30:45")
+
+    assert dataset.match_date == datetime(2022, 1, 8, 15, 30, 45)
+
+
+def test_esports_dataset_stores_match_fields():
     dataset = EsportsDataset(
         id=9,
-        row_id=1,
-        match_date="08/01/2022 15:30",
+        match_date="08/01/2022 15:30:00",
         event_name="Nerd Street Gamers Winter Championship - Regional LAN Philadelphia",
         event_stage="Group Stage: Decider (A)",
         team1="Booster Seat Gaming",
@@ -93,13 +106,12 @@ def test_esports_dataset_stores_match_fields_and_defaults_game_to_valorant():
         defuses=0,
     )
 
-    assert dataset.game == "Valorant"
     assert dataset.team1 == "Booster Seat Gaming"
     assert dataset.team2 == "Pho Real"
     assert dataset.team1_total_rounds == 13
     assert dataset.team2_total_rounds == 7
     assert dataset.winner == "Booster Seat Gaming"
-    assert dataset.match_date == "08/01/2022 15:30"
+    assert dataset.match_date == datetime(2022, 1, 8, 15, 30)
     assert dataset.map == "Breeze"
     assert dataset.player_name == "Boltzy"
     assert dataset.agent == "viper"
@@ -107,10 +119,11 @@ def test_esports_dataset_stores_match_fields_and_defaults_game_to_valorant():
     assert repr(dataset) == "EsportsDataset<9>"
 
     as_dict = dataset.csv_fields_to_dict()
-    assert len(as_dict) == 25
-    assert as_dict["row_id"] == 1
+    assert len(as_dict) == 24
     assert as_dict["winner"] == "Booster Seat Gaming"
     assert as_dict["kills"] == 17
+    assert as_dict["match_date"] == datetime(2022, 1, 8, 15, 30)
+    assert "_match_date" not in {column.name for column in EsportsDataset.__table__.columns}
 
 
 def test_esports_dataset_implements_base_dataset_files_contract():
@@ -128,7 +141,6 @@ def test_esports_dataset_implements_base_dataset_files_contract():
 
 def test_from_csv_row_converts_types_and_preserves_empty_cells_as_none():
     raw_row = {
-        "row_id": "31",
         "match_date": "08/01/2022 15:30",
         "event_name": "Nerd Street Gamers Winter Championship - Regional LAN Philadelphia",
         "event_stage": "Group Stage: Decider (C)",
@@ -157,7 +169,6 @@ def test_from_csv_row_converts_types_and_preserves_empty_cells_as_none():
 
     dataset = EsportsDataset.from_csv_row(raw_row)
 
-    assert dataset.row_id == 31
     assert dataset.team1 == "Bjor's Kittens"
     assert dataset.team2 == "Mugiwara"
     assert dataset.team1_total_rounds == 13
@@ -180,8 +191,7 @@ def test_valorant_example_csv_matches_model_schema_and_parses_all_rows():
     assert len(datasets) == 100
 
     first = datasets[0]
-    assert first.row_id == 1
-    assert first.match_date == "08/01/2022 15:30"
+    assert first.match_date == datetime(2022, 1, 8, 15, 30)
     assert first.team1 == "Booster Seat Gaming"
     assert first.team2 == "Pho Real"
     assert first.team1_map_score == 2
@@ -205,7 +215,6 @@ def test_valorant_example_csv_matches_model_schema_and_parses_all_rows():
     assert first.defuses == 0
 
     coach_row = datasets[30]
-    assert coach_row.row_id == 31
     assert coach_row.player_name == "Coach"
     assert coach_row.player_team is None
     assert coach_row.agent == "sage"

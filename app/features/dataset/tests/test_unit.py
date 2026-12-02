@@ -98,9 +98,9 @@ def test_base_dataset_is_abstract_and_has_no_table():
     assert not hasattr(BaseDataset, "__table__")
 
 
-def test_uvl_dataset_inherits_base_dataset_and_keeps_the_data_set_table():
+def test_uvl_dataset_inherits_base_dataset_and_uses_its_concrete_table():
     assert issubclass(UVLDataset, BaseDataset)
-    assert UVLDataset.__table__.name == "data_set"
+    assert UVLDataset.__table__.name == "uvl_dataset"
 
 
 def test_dataset_alias_points_at_uvl_dataset():
