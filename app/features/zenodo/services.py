@@ -1,5 +1,7 @@
 import logging
 import os
+from typing import Optional
+from urllib.parse import urlsplit
 
 import requests
 from dotenv import load_dotenv
@@ -18,6 +20,7 @@ load_dotenv()
 
 
 class ZenodoService(BaseService):
+    ZENODO_PUBLIC_HOSTS = frozenset({"zenodo.org", "sandbox.zenodo.org"})
 
     def get_zenodo_url(self):
 
@@ -28,7 +31,20 @@ class ZenodoService(BaseService):
         else:
             default_url = "https://sandbox.zenodo.org/api/deposit/depositions"
 
-        return os.getenv("ZENODO_API_URL", default_url)
+        configured_url = (os.getenv("ZENODO_API_URL") or "").strip()
+        return configured_url or default_url
+
+    def get_record_url(self, deposition_id: Optional[int]) -> Optional[str]:
+        """Build the public record or deposition URL from ``ZENODO_API_URL``."""
+        if deposition_id is None:
+            return None
+
+        api_url = self.get_zenodo_url().rstrip("/")
+        parsed = urlsplit(api_url)
+        if parsed.scheme and (parsed.hostname or "").lower() in self.ZENODO_PUBLIC_HOSTS:
+            return f"{parsed.scheme}://{parsed.netloc}/records/{deposition_id}"
+
+        return f"{api_url}/{deposition_id}"
 
     def get_zenodo_access_token(self):
         return os.getenv("ZENODO_ACCESS_TOKEN")
