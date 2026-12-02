@@ -22,6 +22,7 @@ from app.features.dataset.services import (
     DSMetaDataService,
     DSViewRecordService,
 )
+from app.features.zenodo.services import ZenodoService
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,7 @@ dataset_service = DataSetService()
 dsmetadata_service = DSMetaDataService()
 doi_mapping_service = DOIMappingService()
 ds_view_record_service = DSViewRecordService()
+zenodo_service = ZenodoService()
 
 
 @dataset_bp.route("/dataset/upload", methods=["GET"])
@@ -112,6 +114,11 @@ def subdomain_index(doi):
     # Get dataset
     dataset = ds_meta_data.data_set
     related_datasets = dataset_service.get_recommendations(dataset)
+    zenodo_record_url = (
+        zenodo_service.get_record_url(dataset.ds_meta_data.deposition_id)
+        if dataset.ds_meta_data.dataset_doi and dataset.ds_meta_data.deposition_id
+        else None
+    )
 
     # Save the cookie to the user's browser
     user_cookie = ds_view_record_service.create_cookie(dataset=dataset)
@@ -120,6 +127,7 @@ def subdomain_index(doi):
             "dataset/view_dataset.html",
             dataset=dataset,
             related_datasets=related_datasets,
+            zenodo_record_url=zenodo_record_url,
         )
     )
     resp.set_cookie("view_cookie", user_cookie, max_age=60 * 60 * 24 * 365 * 2)
@@ -137,4 +145,9 @@ def get_unsynchronized_dataset(dataset_id):
     if not dataset:
         abort(404)
 
-    return render_template("dataset/view_dataset.html", dataset=dataset, related_datasets=[])
+    return render_template(
+        "dataset/view_dataset.html",
+        dataset=dataset,
+        related_datasets=[],
+        zenodo_record_url=None,
+    )
