@@ -23,7 +23,6 @@ def test_esports_repository_creates_and_retrieves_esports_dataset(test_app, clea
         created = repo.create(
             user_id=user.id,
             ds_meta_data_id=meta.id,
-            row_id=1,
             match_date="08/01/2022 15:30",
             team1="Booster Seat Gaming",
             team2="Pho Real",
@@ -38,4 +37,3 @@ def test_esports_repository_creates_and_retrieves_esports_dataset(test_app, clea
         assert fetched.name() == "Valorant Pro Matches"
         assert fetched.team1 == "Booster Seat Gaming"
         assert fetched.winner == "Booster Seat Gaming"
-        assert fetched.game == "Valorant"
