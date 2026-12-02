@@ -1,8 +1,8 @@
 # WI-2: Justificación técnica de FakeNode y enlaces dinámicos a registros
 
 - **Work Item:** `#2` (`WI-fakenodo` / issue `#177` del repositorio original).
-- **Sub-issues:** `#14` (`WI-2.1`, infraestructura base — integrada en `trunk`), `#15` (`WI-2.2`, CRUD de deposiciones y archivos — en desarrollo), `#16` (`WI-2.3`, publicación, DOI y versionado — pendiente), `#17` (`WI-2.4`, enlaces dinámicos y documentación — rama `docs/17-enlaces-dinamicos-fakenodo`).
-- **Decisiones asociadas:** [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md) y [DEC-008](../diario/decisiones/DEC-008-enlaces-dinamicos-zenodo-fakenodo.md).
+- **Sub-issues:** `#14` (`WI-2.1`, infraestructura base — integrada en `trunk`), `#15` (`WI-2.2`, CRUD de deposiciones y archivos — integrada en `trunk`), `#16` (`WI-2.3`, publicación, DOI y versionado — pendiente), `#17` (`WI-2.4`, enlaces dinámicos y documentación — rama `docs/17-enlaces-dinamicos-fakenodo`).
+- **Decisiones asociadas:** [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md), [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md) y [DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md).
 
 ---
 
@@ -33,14 +33,14 @@ Aunque Zenodo ofrece un entorno de pruebas (`https://sandbox.zenodo.org`), depen
 | URL API por defecto | Configurada mediante `ZENODO_API_URL` (`http://localhost:5000/fakenodo/api/deposit/depositions`) | `https://sandbox.zenodo.org/api/deposit/depositions` | `https://zenodo.org/api/deposit/depositions` |
 | Token requerido (`ZENODO_ACCESS_TOKEN`) | No requerido | Sí requerido | Sí requerido |
 | Interfaz web de registros (`/records/<id>`) | **No** (solo API JSON) | Sí (`https://sandbox.zenodo.org/records/<id>`) | Sí (`https://zenodo.org/records/<id>`) |
-| Persistencia de deposiciones | En memoria (sin tabla ni migraciones en BD; [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md)) | Externa en servidores de Zenodo Sandbox | Externa y permanente en Zenodo |
+| Persistencia de deposiciones | En memoria (sin tabla ni migraciones en BD; [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md) y [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md)) | Externa en servidores de Zenodo Sandbox | Externa y permanente en Zenodo |
 | Carga de blueprint (`pyproject.toml`) | Solo en `features_dev` (excluido de `features_prod`) | Servicio externo | Servicio externo |
 
 ---
 
 ## 4. Selección de servicio mediante `ZENODO_API_URL` y comportamiento por entorno
 
-Según lo acordado en [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md) y [DEC-008](../diario/decisiones/DEC-008-enlaces-dinamicos-zenodo-fakenodo.md), **no existe ninguna variable paralela** (`FAKENODO_URL`, `USE_FAKENODO`, etc.) ni conmutadores condicionales repartidos por el código. `ZenodoService.get_zenodo_url()` lee exclusivamente `ZENODO_API_URL` (tratando una cadena vacía o con solo espacios como no configurada) y aplica la tabla siguiente:
+Según lo acordado en [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md) y [DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md), **no existe ninguna variable paralela** (`FAKENODO_URL`, `USE_FAKENODO`, etc.) ni conmutadores condicionales repartidos por el código. `ZenodoService.get_zenodo_url()` lee exclusivamente `ZENODO_API_URL` (tratando una cadena vacía o con solo espacios como no configurada) y aplica la tabla siguiente:
 
 | Entorno (`FLASK_ENV`) | Feature `fakenodo` cargada | Valor por defecto si `ZENODO_API_URL` no está definida o está vacía | Comportamiento real en el repositorio |
 | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ Según lo acordado en [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-featu
 
 Anteriormente, [view_dataset.html](../../app/features/dataset/templates/dataset/view_dataset.html) contenía URLs cableadas a `https://zenodo.org/records/...` y `https://sandbox.zenodo.org/records/...` con lógica `if FLASK_ENV` (e incluso un fallo en la rama `else`, donde el `href` apuntaba a producción mientras el texto mostraba `sandbox.zenodo.org`).
 
-Con `#17` ([DEC-008](../diario/decisiones/DEC-008-enlaces-dinamicos-zenodo-fakenodo.md)):
+Con `#17` ([DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md)):
 
 1. **`ZenodoService.get_record_url(deposition_id)`** (`app/features/zenodo/services.py`):
    - Si `deposition_id is None`, devuelve `None`.
@@ -78,12 +78,11 @@ Con `#17` ([DEC-008](../diario/decisiones/DEC-008-enlaces-dinamicos-zenodo-faken
 
 Para mantener trazabilidad estricta con el código del repositorio, conviene distinguir claramente tres planos:
 
-- **Ya integrado / implementado en la rama actual (`#14` y `#17`):**
+- **Ya integrado en `trunk` (`#14` y `#15`):**
   - Feature `fakenodo` registrada exclusivamente en `features_dev` (`pyproject.toml`).
-  - Blueprint `/fakenodo` y ruta `GET /fakenodo/api/deposit/depositions` que devuelve `[]`.
-  - Selección única por `ZENODO_API_URL` en `ZenodoService.get_zenodo_url()` y generación dinámica de enlaces de registro en `ZenodoService.get_record_url()` + `view_dataset.html`.
-- **En desarrollo en rama separada (`#15`, `origin/feat/15-endpoints-crud-fakenodo`):**
-  - Endpoints CRUD en memoria para crear (`POST`), consultar (`GET /<id>`), borrar (`DELETE /<id>`) y subir archivos (`POST /<id>/files`).
+  - Blueprint `/fakenodo` y endpoints CRUD en memoria para listar (`GET /fakenodo/api/deposit/depositions`), crear (`POST`), consultar (`GET /<id>`), borrar (`DELETE /<id>`) y subir archivos CSV/UVL (`POST /<id>/files`), conforme a [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md).
+- **Implementado en esta rama (`#17`):**
+  - Selección única por `ZENODO_API_URL` en `ZenodoService.get_zenodo_url()` y generación dinámica de enlaces de registro en `ZenodoService.get_record_url()` + `view_dataset.html` ([DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md)).
 - **Pendiente de integración (`#16`):**
   - Lógica de publicación (`POST /<id>/actions/publish`), generación de DOI y versionado (`POST /<id>/actions/newversion`).
 
