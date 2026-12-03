@@ -94,10 +94,8 @@ Columnas: `GameID`, `Team1ID`, `Team2ID`, `RoundHistory`. Se excluye del CSV fin
 2. **Conexión y lectura:** abrir la base de datos SQLite con `sqlite3` y ejecutar la consulta mediante `pandas`.
 3. **Unión de tablas (`INNER JOIN`):** combinar `Game_Scoreboard` con `Games` mediante `GameID`, y con `Matches` mediante `MatchID`.
 4. **Selección y normalización:** proyectar las 24 columnas seleccionadas y renombrarlas a `snake_case` homogéneo.
-5. **Generación de `row_id`:** asignar un identificador entero secuencial empezando en `1` tras la ordenación.
-6. **Ordenación y exportación:** ordenar de forma descendente por fecha y exportar con `df.to_csv(..., index=False, encoding="utf-8-sig")`.
-7. **Validación final:** comprobar que el CSV resultante tiene exactamente **25 columnas**, `row_id` único y conserva los **157.939 registros** sin pérdida ni duplicación.
-8. **Eliminación del row_id** eliminar la columna `row_id` del csv al no ser necesaria en la población de datos posterior debido a un id existente por herencia.
+5. **Exportación y depuración:** ordenar de forma descendente por fecha y exportar con `df.to_csv(..., index=False, encoding="utf-8-sig")` omitiendo `row_id` (la identidad en base de datos la aporta la clave primaria heredada de `BaseDataset`).
+6. **Validación final:** comprobar que el CSV resultante tiene exactamente **24 columnas** y conserva los **157.939 registros** sin pérdida ni duplicación.
 
 ## 6. Consulta SQL utilizada
 
@@ -140,11 +138,11 @@ ORDER BY m.Date DESC, m.MatchID, g.GameID, s.TeamAbbreviation, s.PlayerName;
 - **Codificación:** `UTF-8` con BOM (`utf-8-sig`) para compatibilidad directa con herramientas de análisis y hojas de cálculo.
 - **Integridad de nulos:** los valores ausentes en origen permanecen vacíos en el CSV y no se rellenan con ceros artificiales.
 
-## 8. Carga inicial en `esports_dataset`
+## 8. Carga inicial de `EsportsDataset`
 
-El seeder `EsportsSeeder` importa las **157.939 filas** del CSV en `app/features/esports/csv/valorant_esports_dataset.csv.gz`. Es el CSV completo comprimido con gzip para reducir el tamaño del recurso versionado; al descomprimirlo conserva las columnas, filas, delimitador `;`, codificación UTF-8 con BOM y valores vacíos del fichero original. Se convierte cada fila con `EsportsDataset.from_csv_row`, por lo que las fechas y estadísticas se guardan con los tipos del modelo y las celdas vacías como `NULL`.
+El seeder `EsportsSeeder` (`app/features/esports/seeders.py`, `priority = 3`, tras `AuthSeeder` y `DataSetSeeder`) crea **un único dataset** `EsportsDataset` en la tabla polimórfica `data_set` (`dataset_type = 'esports'`) perteneciente a `user1@example.com`, junto con su `DSMetaData` (`Valorant Esports Dataset`, DOI `10.1234/esports-valorant`) y su `Author`.
 
-Cada registro usa el usuario `user1@example.com` y metadatos de dataset compartidos (`Valorant Esports Dataset`). `EsportsSeeder` tiene prioridad `3`, después de `AuthSeeder` (prioridad `1`) y `DataSetSeeder` (prioridad `2`), y persiste las filas en lotes de 1.000 para limitar el uso de memoria. El seeder valida la cabecera y comunica explícitamente errores de lectura o conversión.
+El recurso comprimido `app/features/esports/csv/valorant_esports_dataset.csv.gz` (las **157.939 filas** y 24 columnas con delimitador `;` y codificación UTF-8 con BOM) se valida íntegramente antes de persistir mediante `validate_esports_csv` (`app/features/esports/validators.py`), se descomprime de forma atómica en `uploads/user_<id>/dataset_<id>/valorant_esports_dataset.csv` y se registra como **un único `Hubfile`** (`file.dataset_id` apuntando al dataset, con `feature_model_id = NULL`, `size` y `checksum` MD5 reales). El seeder es idempotente por `dataset_doi` y repara el fichero o el `Hubfile` si faltaran sin duplicar datasets ni dejar huérfanos en caso de error.
 
 La carga inicial se ejecuta junto con el resto de datos de ejemplo:
 
