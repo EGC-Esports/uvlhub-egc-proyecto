@@ -10,6 +10,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db
 from app.features.auth.encryption import EncryptedString
+from app.features.auth.user_agent import DeviceInfo, parse_user_agent
 
 # Nombre que muestran las apps de autenticación (Google Authenticator, Authy...).
 TOTP_ISSUER = "Esports-hub"
@@ -24,6 +25,11 @@ RECOVERY_CODE_LENGTH = 16
 RECOVERY_CODE_GROUP = 4
 # Sin caracteres que se confunden al copiarlos a mano (0/o, 1/l/i).
 RECOVERY_CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+# Sesiones en servidor (WI-4.1). 45 caracteres caben en una IPv6 con IPv4
+# embebida; el User-Agent se recorta a la longitud de la columna.
+SESSION_IP_MAX_LENGTH = 45
+SESSION_USER_AGENT_MAX_LENGTH = 512
 
 
 class User(db.Model, UserMixin):
@@ -44,6 +50,12 @@ class User(db.Model, UserMixin):
     profile = db.relationship("UserProfile", backref="user", uselist=False)
     recovery_codes = db.relationship(
         "RecoveryCode",
+        backref="user",
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
+    server_sessions = db.relationship(
+        "UserSession",
         backref="user",
         lazy=True,
         cascade="all, delete-orphan",
@@ -144,3 +156,70 @@ class RecoveryCode(db.Model):
 
     def mark_used(self) -> None:
         self.used_at = datetime.now(timezone.utc)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class UserSession(db.Model):
+    """Sesión iniciada por un usuario, guardada en el servidor (WI-4.1, #21).
+
+    La cookie de Flask solo lleva un token aleatorio que identifica la fila; en
+    la tabla se guarda su SHA-256, como con los códigos de recuperación, para
+    que quien lea la base de datos no pueda presentarse con él.
+
+    ``ip_address`` es la última IP desde la que se ha usado la sesión (se
+    actualiza en cada petición junto con ``last_activity_at``); el User-Agent
+    se guarda al iniciarla.
+    """
+
+    __tablename__ = "user_session"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    # SHA-256 en hexadecimal del token que viaja en la cookie de sesión.
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    ip_address = db.Column(db.String(SESSION_IP_MAX_LENGTH), nullable=True)
+    user_agent = db.Column(db.String(SESSION_USER_AGENT_MAX_LENGTH), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
+    last_activity_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
+
+    def __repr__(self):
+        return f"<UserSession {self.id} user={self.user_id}>"
+
+    @staticmethod
+    def generate_token() -> str:
+        return secrets.token_urlsafe(32)
+
+    @staticmethod
+    def hash_token(token: str) -> str:
+        return hashlib.sha256(str(token).encode()).hexdigest()
+
+    @classmethod
+    def from_token(cls, token: str, **kwargs) -> "UserSession":
+        return cls(token_hash=cls.hash_token(token), **kwargs)
+
+    @staticmethod
+    def clean_ip(ip_address: str | None) -> str | None:
+        if not ip_address:
+            return None
+        return str(ip_address)[:SESSION_IP_MAX_LENGTH]
+
+    @staticmethod
+    def clean_user_agent(user_agent: str | None) -> str | None:
+        if not user_agent:
+            return None
+        return str(user_agent)[:SESSION_USER_AGENT_MAX_LENGTH]
+
+    @property
+    def device(self) -> DeviceInfo:
+        """Navegador, sistema operativo y tipo de dispositivo según el User-Agent."""
+        return parse_user_agent(self.user_agent)
+
+    def touch(self, ip_address: str | None = None, now: datetime | None = None) -> None:
+        """Marca actividad en la sesión: hora actual y, si se conoce, la IP."""
+        self.last_activity_at = now or _utcnow()
+        cleaned_ip = self.clean_ip(ip_address)
+        if cleaned_ip:
+            self.ip_address = cleaned_ip
