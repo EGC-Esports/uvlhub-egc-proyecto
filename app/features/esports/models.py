@@ -85,7 +85,7 @@ class EsportsDataset(BaseDataset):
 
     @declared_attr
     def ds_meta_data(cls):
-        return db.relationship("DSMetaData", backref=db.backref("esports_dataset", uselist=False))
+        return db.relationship("DSMetaData", backref=db.backref("esports_datasets"))
 
     # ── Columnas del CSV de partidos (docs/dataset-valorant.md) ─────────
     match_date = db.Column(db.DateTime, nullable=True)
@@ -117,7 +117,7 @@ class EsportsDataset(BaseDataset):
         csv_files = kwargs.pop("csv_files", None)
         super().__init__(**kwargs)
         self.csv_files = list(csv_files) if csv_files is not None else []
-        
+
     @validates("match_date")
     def _validate_match_date(self, key, value):
         return _parse_match_date(value)
