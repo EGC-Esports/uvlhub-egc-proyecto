@@ -11,6 +11,7 @@ from splent_framework.managers.jinja_manager import JinjaManager
 from splent_framework.managers.logging_manager import LoggingManager
 from splent_framework.nav.nav_registry import get_nav_items
 from sqlalchemy.engine import make_url
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.feature_loader import register_features
 
@@ -31,6 +32,7 @@ def create_app(config_name: str = "development") -> Flask:
 
     ConfigManager(app).load_config(config_name=config_name)
     _apply_database_port(app)
+    _apply_proxy_fix(app)
     db.init_app(app)
     migrate.init_app(app, db)
 
@@ -68,6 +70,31 @@ def _apply_database_port(app: Flask) -> None:
     except ValueError as exc:
         raise RuntimeError(f"MARIADB_PORT must be an integer, got {port!r}") from exc
     app.config["SQLALCHEMY_DATABASE_URI"] = url.set(port=port_number).render_as_string(hide_password=False)
+
+
+def _apply_proxy_fix(app: Flask) -> None:
+    """Take the client address from ``X-Forwarded-For`` behind trusted proxies.
+
+    Behind nginx (docker) or Render's load balancer, ``request.remote_addr``
+    is the proxy's address, so the sessions stored by the auth feature (WI-4.1)
+    would all show the same IP. ``TRUSTED_PROXY_COUNT`` says how many proxies
+    sit in front of the application; with it set, werkzeug's ProxyFix reads
+    that many hops of ``X-Forwarded-For``, and nothing else. It is opt-in,
+    and 0 or unset leaves the application as it was: trusting the header
+    without a proxy that overwrites it would let any client choose the IP that
+    gets recorded.
+    """
+    value = os.getenv("TRUSTED_PROXY_COUNT", "").strip()
+    if not value:
+        return
+    try:
+        count = int(value)
+    except ValueError as exc:
+        raise RuntimeError(f"TRUSTED_PROXY_COUNT must be an integer, got {value!r}") from exc
+    if count < 0:
+        raise RuntimeError(f"TRUSTED_PROXY_COUNT must not be negative, got {count}")
+    if count:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=count)
 
 
 def _setup_jinja_globals(app: Flask) -> None:
