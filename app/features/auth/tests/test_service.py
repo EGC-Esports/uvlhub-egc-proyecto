@@ -6,7 +6,12 @@ import pytest
 from app import db
 from app.features.auth.models import RECOVERY_CODE_COUNT
 from app.features.auth.repositories import RecoveryCodeRepository, UserRepository
-from app.features.auth.services import AuthenticationService, TwoFactorService
+from app.features.auth.services import (
+    LOGIN_METHOD_RECOVERY,
+    LOGIN_METHOD_TOTP,
+    AuthenticationService,
+    TwoFactorService,
+)
 
 pytestmark = pytest.mark.service
 
@@ -157,3 +162,50 @@ def test_disable_clears_secret_and_codes(test_app):
         assert user.totp_secret is None
         assert RecoveryCodeRepository().get_by_user(user.id) == []
         assert service.use_recovery_code(user, codes[0]) is False
+
+
+# --- 2FA en el login (WI200-3) -------------------------------------------------
+
+
+def test_authenticate_returns_user_without_logging_in(test_app):
+    with test_app.app_context():
+        user = _new_user("svc-auth@example.com")
+        service = AuthenticationService()
+        assert service.authenticate("svc-auth@example.com", "pass1234") == user
+        assert service.authenticate("svc-auth@example.com", "wrong") is None
+        assert service.authenticate("svc-nobody@example.com", "pass1234") is None
+
+
+def test_verify_login_code_accepts_totp(test_app):
+    with test_app.app_context():
+        user, _ = _enabled_user("svc-login-totp@example.com")
+        service = TwoFactorService()
+        assert service.verify_login_code(user, _current_code(user)) == LOGIN_METHOD_TOTP
+        assert service.remaining_recovery_codes(user) == RECOVERY_CODE_COUNT
+
+
+def test_verify_login_code_accepts_recovery_code_only_once(test_app):
+    with test_app.app_context():
+        user, codes = _enabled_user("svc-login-recovery@example.com")
+        service = TwoFactorService()
+        assert service.verify_login_code(user, codes[0]) == LOGIN_METHOD_RECOVERY
+        assert service.verify_login_code(user, codes[0]) is None
+        assert service.remaining_recovery_codes(user) == RECOVERY_CODE_COUNT - 1
+
+
+def test_verify_login_code_rejects_invalid_codes(test_app):
+    with test_app.app_context():
+        user, _ = _enabled_user("svc-login-invalid@example.com")
+        service = TwoFactorService()
+        assert service.verify_login_code(user, _wrong_code(user)) is None
+        assert service.verify_login_code(user, "aaaa-aaaa-aaaa-aaaa") is None
+        assert service.verify_login_code(user, "") is None
+        assert service.remaining_recovery_codes(user) == RECOVERY_CODE_COUNT
+
+
+def test_verify_login_code_requires_two_factor_enabled(test_app):
+    with test_app.app_context():
+        user = _new_user("svc-login-off@example.com")
+        service = TwoFactorService()
+        service.start_setup(user)
+        assert service.verify_login_code(user, _current_code(user)) is None
