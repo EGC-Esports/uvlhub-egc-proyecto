@@ -1,4 +1,5 @@
 from splent_framework.repositories.BaseRepository import BaseRepository
+from sqlalchemy.orm import joinedload
 
 from app.features.auth.models import RecoveryCode, User, UserSession
 
@@ -45,10 +46,13 @@ class UserSessionRepository(BaseRepository):
             return None
         return self.model.query.filter_by(token_hash=UserSession.hash_token(token)).first()
 
-    def get_active_by_token(self, token: str) -> UserSession | None:
+    def get_active_by_token(self, token: str, *, load_user: bool = False) -> UserSession | None:
         if not token:
             return None
-        return self.model.query.filter_by(token_hash=UserSession.hash_token(token), revoked_at=None).first()
+        query = self.model.query.filter_by(token_hash=UserSession.hash_token(token), revoked_at=None)
+        if load_user:
+            query = query.options(joinedload(self.model.user))
+        return query.first()
 
     def get_by_id_and_user(self, session_id: int, user_id: int) -> UserSession | None:
         return self.model.query.filter_by(id=session_id, user_id=user_id).first()

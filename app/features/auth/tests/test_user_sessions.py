@@ -897,13 +897,120 @@ def test_login_and_logout_do_not_return_500_when_session_store_fails(test_app, t
     def broken_start(self, user):
         raise RuntimeError("database down")
 
-    def broken_end(self):
+    def broken_end(self, user=None):
         raise RuntimeError("database down")
 
-    monkeypatch.setattr(UserSessionService, "start", broken_start)
-    login_response = _login(test_client, "http-broken-hooks@example.com")
-    assert login_response.status_code in (302, 303)
+    with monkeypatch.context() as mp:
+        mp.setattr(UserSessionService, "start", broken_start)
+        login_response = _login(test_client, "http-broken-hooks@example.com")
+        assert login_response.status_code in (302, 303)
 
+    # Inicia sesión de verdad para ejercitar el fallo de end() con usuario autenticado.
+    assert _login(test_client, "http-broken-hooks@example.com").status_code in (302, 303)
     monkeypatch.setattr(UserSessionService, "end", broken_end)
     logout_response = _get(test_client, "/logout")
     assert logout_response.status_code in (302, 303)
+
+
+@pytest.mark.service
+def test_end_and_start_preserve_revoked_and_other_users_sessions(test_app):
+    with _request_context(test_app):
+        from flask import session
+
+        owner = UserRepository().create(email="sess-own-del@example.com", password="pass1234")
+        other = UserRepository().create(email="sess-other-del@example.com", password="pass1234")
+        service = UserSessionService()
+        repo = UserSessionRepository()
+
+        # Sesión revocada: end() y start() no deben eliminarla físicamente.
+        revoked = service.start(owner)
+        revoked_token = session[SERVER_SESSION_KEY]
+        service.revoke(revoked)
+
+        service.end(user=owner)
+        assert repo.get_by_token(revoked_token) is not None
+        assert repo.get_by_token(revoked_token).is_revoked
+
+        session[SERVER_SESSION_KEY] = revoked_token
+        service.start(owner)
+        assert repo.get_by_token(revoked_token) is not None
+
+        # Sesión activa de owner: ni end(other) ni start(other) deben borrarla.
+        owner_token = session[SERVER_SESSION_KEY]
+        service.end(user=other)
+        assert repo.get_active_by_token(owner_token) is not None
+
+        session[SERVER_SESSION_KEY] = owner_token
+        service.start(other)
+        assert repo.get_active_by_token(owner_token) is not None
+
+
+@pytest.mark.integration
+def test_logout_and_fallback_preserve_revoked_session_records(test_app, test_client, monkeypatch):
+    user_id, _ = _create_user(test_app, "http-keep-revoked@example.com")
+    _login(test_client, "http-keep-revoked@example.com", remember=True)
+    token = _server_token(test_client)
+
+    with test_app.app_context():
+        user_session = UserSessionRepository().get_by_token(token)
+        UserSessionService().revoke(user_session)
+
+    # /logout sobre una sesión ya revocada limpia cookies sin borrar el registro revocado.
+    assert _get(test_client, "/logout").status_code in (302, 303)
+    with test_app.app_context():
+        kept = UserSessionRepository().get_by_token(token)
+        assert kept is not None
+        assert kept.is_revoked
+
+    # Fallback logout_user() en before_request tampoco borra una sesión revocada.
+    _login(test_client, "http-keep-revoked@example.com", remember=True)
+    second_token = _server_token(test_client)
+
+    def revoke_during_track(self, user):
+        # Simula revocación concurrente entre load_user y track_request.
+        target = UserSessionRepository().get_by_token(second_token)
+        self.revoke(target)
+        return None
+
+    monkeypatch.setattr(UserSessionService, "track_request", revoke_during_track)
+    assert _is_login_redirect(_get(test_client, "/profile/summary"))
+    with test_app.app_context():
+        kept_second = UserSessionRepository().get_by_token(second_token)
+        assert kept_second is not None
+        assert kept_second.is_revoked
+        assert len(UserSessionRepository().get_by_user(user_id, include_revoked=True)) == 2
+
+
+@pytest.mark.integration
+def test_inactive_user_is_rejected_by_session_loader(test_app, test_client, monkeypatch):
+    from app.features.auth.models import User
+
+    _create_user(test_app, "http-inactive@example.com")
+    _login(test_client, "http-inactive@example.com", remember=True)
+    assert _get(test_client, "/profile/summary").status_code == 200
+
+    monkeypatch.setattr(User, "is_active", property(lambda self: False))
+
+    response = _get(test_client, "/profile/summary")
+    assert _is_login_redirect(response)
+    assert _server_token(test_client) is None
+    assert _remember_cookie_value(test_client) is None
+
+
+@pytest.mark.integration
+def test_authenticated_request_does_not_query_user_session_twice(test_app, test_client, monkeypatch):
+    _create_user(test_app, "http-single-query@example.com")
+    _login(test_client, "http-single-query@example.com")
+
+    calls = 0
+    original = UserSessionRepository.get_active_by_token
+
+    def counting_get_active(self, token, *, load_user=False):
+        nonlocal calls
+        calls += 1
+        return original(self, token, load_user=load_user)
+
+    monkeypatch.setattr(UserSessionRepository, "get_active_by_token", counting_get_active)
+
+    assert _get(test_client, "/profile/summary").status_code == 200
+    assert calls == 1

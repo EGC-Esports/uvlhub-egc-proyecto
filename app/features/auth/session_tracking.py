@@ -20,10 +20,10 @@ devolver un 500 en cualquier página.
 
 import logging
 
-from flask import Flask, request, session
+from flask import Flask, g, request, session
 from flask_login import current_user, logout_user, user_logged_in, user_logged_out
 
-from app.features.auth.services import SERVER_SESSION_KEY, UserSessionService
+from app.features.auth.services import REQUEST_ACTIVE_SESSION_KEY, SERVER_SESSION_KEY, UserSessionService
 
 logger = logging.getLogger(__name__)
 
@@ -52,15 +52,18 @@ def _clear_invalid_login_session() -> None:
 
 def load_user_from_session(raw_id: str):
     """Cargador de Flask-Login: rechaza sesiones revocadas, borradas o sin token."""
+    g.pop(REQUEST_ACTIVE_SESSION_KEY, None)
     result = UserSessionService().validate_login_id(raw_id)
     if result is None:
         _clear_invalid_login_session()
         return None
-    user, _user_session, token = result
+    user, user_session, token = result
     # Si Flask-Login restauró la sesión desde "remember me", repone el token en
     # la sesión de Flask para seguir usando exactamente la misma fila.
     if session.get(SERVER_SESSION_KEY) != token:
         session[SERVER_SESSION_KEY] = token
+    # Guarda la fila ya cargada para reutilizarla en track_request sin otra SELECT.
+    setattr(g, REQUEST_ACTIVE_SESSION_KEY, user_session)
     return user
 
 
@@ -72,8 +75,12 @@ def on_user_logged_in(sender, user, **extra) -> None:
 
 
 def on_user_logged_out(sender, user, **extra) -> None:
+    g.pop(REQUEST_ACTIVE_SESSION_KEY, None)
+    if not getattr(user, "is_authenticated", False):
+        session.pop(SERVER_SESSION_KEY, None)
+        return
     try:
-        UserSessionService().end()
+        UserSessionService().end(user=user)
     except Exception:
         logger.exception("Could not end the server-side session of user %s", getattr(user, "id", None))
 
