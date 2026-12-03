@@ -32,7 +32,11 @@ USER_ONE = {
     "name": "John",
     "surname": "Doe",
     "affiliation": "Some University",
-    "datasets": {"Sample dataset 1": "10.1234/dataset1", "Sample dataset 3": "10.1234/dataset3"},
+    "datasets": {
+        "Sample dataset 1": "10.1234/dataset1",
+        "Sample dataset 3": "10.1234/dataset3",
+        "Valorant Esports Dataset": "10.1234/esports-valorant",
+    },
     "foreign_datasets": ["Sample dataset 2", "Sample dataset 4"],
 }
 USER_TWO = {
@@ -41,7 +45,7 @@ USER_TWO = {
     "surname": "Doe",
     "affiliation": "Some University",
     "datasets": {"Sample dataset 2": "10.1234/dataset2", "Sample dataset 4": "10.1234/dataset4"},
-    "foreign_datasets": ["Sample dataset 1", "Sample dataset 3"],
+    "foreign_datasets": ["Sample dataset 1", "Sample dataset 3", "Valorant Esports Dataset"],
 }
 
 
