@@ -6,6 +6,7 @@ para los navegadores y sistemas más comunes. Lo que no se reconoce queda como
 "Unknown", y el User-Agent completo se guarda igualmente en la sesión.
 """
 
+import re
 from dataclasses import dataclass
 
 UNKNOWN = "Unknown"
@@ -48,7 +49,7 @@ _OPERATING_SYSTEMS = (
     ("linux", "Linux"),
 )
 
-_BOT_MARKERS = ("bot", "crawler", "spider", "curl/", "wget/", "python-requests", "httpx")
+_BOT_PATTERN = re.compile(r"(?:^|[^a-z])bot(?:$|[^a-z])|bot[;/]|crawler|spider|curl/|wget/|python-requests|httpx")
 
 
 @dataclass(frozen=True)
@@ -77,7 +78,7 @@ def _first_match(ua: str, rules) -> str:
 
 
 def _device_type(ua: str, operating_system: str) -> str:
-    if any(marker in ua for marker in _BOT_MARKERS):
+    if _BOT_PATTERN.search(ua):
         return DEVICE_BOT
     if "ipad" in ua or "tablet" in ua or (operating_system == "Android" and "mobile" not in ua):
         return DEVICE_TABLET
