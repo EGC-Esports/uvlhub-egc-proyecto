@@ -57,7 +57,7 @@ class User(db.Model, UserMixin):
     )
     server_sessions = db.relationship(
         "UserSession",
-        backref="user",
+        back_populates="user",
         lazy=True,
         cascade="all, delete-orphan",
     )
@@ -186,6 +186,8 @@ class UserSession(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
     last_activity_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
     revoked_at = db.Column(db.DateTime, nullable=True)
+
+    user = db.relationship("User", back_populates="server_sessions")
 
     def __repr__(self):
         return f"<UserSession {self.id} user={self.user_id} revoked={self.is_revoked}>"

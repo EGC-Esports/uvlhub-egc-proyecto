@@ -1,7 +1,7 @@
 import os
 import time
 
-from flask import has_request_context, request, session
+from flask import g, has_request_context, request, session
 from flask_login import current_user, login_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
@@ -23,6 +23,8 @@ PENDING_LOGIN_MAX_ATTEMPTS = 5
 
 # Clave de la cookie de sesión de Flask con el token de la sesión en servidor.
 SERVER_SESSION_KEY = "server_session_token"
+# Atributo en flask.g para reutilizar en before_request la sesión cargada por user_loader.
+REQUEST_ACTIVE_SESSION_KEY = "_active_user_session"
 
 
 class AuthenticationService(BaseService):
@@ -293,12 +295,13 @@ class UserSessionService(BaseService):
     def start(self, user: User) -> UserSession:
         """Registra una sesión nueva para el usuario y guarda su token en la cookie.
 
-        Si la cookie ya llevaba una sesión (otro login sin logout entremedias),
-        esa se da por terminada. También guarda ``<user_id>:<token>`` en
+        Si la cookie ya llevaba una sesión activa de ese usuario (otro login sin
+        logout entremedias), esa se da por terminada sin tocar sesiones
+        revocadas ni ajenas. También guarda ``<user_id>:<token>`` en
         ``_user_id`` para que la cookie "remember me" que emite Flask-Login
         quede vinculada a esta sesión concreta.
         """
-        self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
+        self._delete_active_by_token(session.pop(SERVER_SESSION_KEY, None), user=user)
         token = UserSession.generate_token()
         user_session = UserSession.from_token(
             token,
@@ -314,7 +317,19 @@ class UserSessionService(BaseService):
 
     def current(self, user: User) -> UserSession | None:
         """Sesión activa en servidor de la petición actual, si pertenece a ``user``."""
-        user_session = self.repository.get_active_by_token(session.get(SERVER_SESSION_KEY))
+        token = session.get(SERVER_SESSION_KEY)
+        if not token:
+            return None
+        cached = g.pop(REQUEST_ACTIVE_SESSION_KEY, None) if has_request_context() else None
+        if (
+            cached is not None
+            and cached in self.repository.session
+            and cached.user_id == user.id
+            and cached.is_active
+            and cached.token_hash == UserSession.hash_token(token)
+        ):
+            return cached
+        user_session = self.repository.get_active_by_token(token)
         if user_session is None or user_session.user_id != user.id:
             return None
         return user_session
@@ -323,17 +338,18 @@ class UserSessionService(BaseService):
         """Valida ``<user_id>:<token>`` contra una sesión activa en servidor.
 
         Devuelve ``(user, user_session, token)`` si la sesión existe, pertenece
-        al usuario y no está revocada; en caso contrario devuelve ``None``.
+        al usuario, no está revocada y el usuario está activo; en caso
+        contrario devuelve ``None``.
         """
         parsed = UserSession.parse_login_id(raw_id)
         if parsed is None:
             return None
         user_id, token = parsed
-        user_session = self.repository.get_active_by_token(token)
+        user_session = self.repository.get_active_by_token(token, load_user=True)
         if user_session is None or user_session.user_id != user_id:
             return None
-        user = User.query.get(user_id)
-        if user is None:
+        user = user_session.user
+        if user is None or not user.is_active:
             return None
         return user, user_session, token
 
@@ -383,15 +399,22 @@ class UserSessionService(BaseService):
         current_token = session.get(SERVER_SESSION_KEY) if has_request_context() else None
         return self.revoke_all(user, exclude_token=current_token, commit=commit)
 
-    def end(self) -> None:
-        """Termina la sesión de la petición actual (logout)."""
-        self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
+    def end(self, user: User | None = None) -> None:
+        """Termina la sesión activa de la petición actual (logout).
+
+        Nunca borra físicamente una sesión ya revocada ni una que pertenezca a
+        otro usuario cuando se indica ``user``.
+        """
+        self._delete_active_by_token(session.pop(SERVER_SESSION_KEY, None), user=user)
 
     def get_by_user(self, user: User, *, include_revoked: bool = False) -> list[UserSession]:
         return self.repository.get_by_user(user.id, include_revoked=include_revoked)
 
-    def _delete_by_token(self, token: str | None) -> None:
-        user_session = self.repository.get_by_token(token)
-        if user_session is not None:
-            self.repository.session.delete(user_session)
-            self._commit()
+    def _delete_active_by_token(self, token: str | None, *, user: User | None = None) -> None:
+        user_session = self.repository.get_active_by_token(token)
+        if user_session is None:
+            return
+        if user is not None and user_session.user_id != user.id:
+            return
+        self.repository.session.delete(user_session)
+        self._commit()
