@@ -1,13 +1,13 @@
 import os
 import time
 
-from flask import session
+from flask import request, session
 from flask_login import current_user, login_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
-from app.features.auth.models import RECOVERY_CODE_COUNT, RecoveryCode, User
-from app.features.auth.repositories import RecoveryCodeRepository, UserRepository
+from app.features.auth.models import RECOVERY_CODE_COUNT, RecoveryCode, User, UserSession
+from app.features.auth.repositories import RecoveryCodeRepository, UserRepository, UserSessionRepository
 from app.features.profile.models import UserProfile
 from app.features.profile.repositories import UserProfileRepository
 
@@ -20,6 +20,9 @@ PENDING_LOGIN_SESSION_KEY = "pending_2fa_login"
 PENDING_LOGIN_MAX_AGE = 300
 # Códigos erróneos permitidos antes de volver a pedir la contraseña.
 PENDING_LOGIN_MAX_ATTEMPTS = 5
+
+# Clave de la cookie de sesión de Flask con el token de la sesión en servidor.
+SERVER_SESSION_KEY = "server_session_token"
 
 
 class AuthenticationService(BaseService):
@@ -250,3 +253,91 @@ class TwoFactorLoginService:
 
     def clear(self) -> None:
         session.pop(PENDING_LOGIN_SESSION_KEY, None)
+
+
+class UserSessionService(BaseService):
+    """Sesiones de usuario guardadas en el servidor (WI-4.1, #21).
+
+    Cada login crea una fila en ``user_session`` con la IP, el User-Agent, la
+    hora de inicio y la de última actividad, y deja en la sesión de Flask un
+    token aleatorio que la identifica. En cada petición autenticada se busca la
+    fila por ese token y se actualizan la última actividad y la IP; el logout
+    la borra.
+
+    Se engancha a Flask-Login mediante sus señales y un ``before_request``
+    (ver ``app/features/auth/__init__.py``), así que vale para cualquier ruta
+    que llame a ``login_user``: el login con y sin 2FA y el registro.
+    """
+
+    def __init__(self):
+        super().__init__(UserSessionRepository())
+
+    def _commit(self):
+        try:
+            self.repository.session.commit()
+        except Exception:
+            self.repository.session.rollback()
+            raise
+
+    @staticmethod
+    def _client_ip() -> str | None:
+        # Detrás de un proxy, remote_addr es la IP del proxy salvo que la app
+        # aplique ProxyFix (TRUSTED_PROXY_COUNT, ver app/__init__.py).
+        return request.remote_addr
+
+    @staticmethod
+    def _client_user_agent() -> str | None:
+        return request.headers.get("User-Agent")
+
+    def start(self, user: User) -> UserSession:
+        """Registra una sesión nueva para el usuario y guarda su token en la cookie.
+
+        Si la cookie ya llevaba una sesión (otro login sin logout entremedias),
+        esa se da por terminada.
+        """
+        self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
+        token = UserSession.generate_token()
+        user_session = UserSession.from_token(
+            token,
+            user_id=user.id,
+            ip_address=UserSession.clean_ip(self._client_ip()),
+            user_agent=UserSession.clean_user_agent(self._client_user_agent()),
+        )
+        self.repository.session.add(user_session)
+        self._commit()
+        session[SERVER_SESSION_KEY] = token
+        return user_session
+
+    def current(self, user: User) -> UserSession | None:
+        """Sesión en servidor de la petición actual, si pertenece a ``user``."""
+        user_session = self.repository.get_by_token(session.get(SERVER_SESSION_KEY))
+        if user_session is None or user_session.user_id != user.id:
+            return None
+        return user_session
+
+    def track_request(self, user: User) -> UserSession:
+        """Actualiza la última actividad de la sesión de la petición actual.
+
+        Si la cookie no tiene una sesión registrada del usuario (se ha
+        restaurado con la cookie "remember me", o es anterior a esta tabla),
+        se registra una nueva.
+        """
+        user_session = self.current(user)
+        if user_session is None:
+            return self.start(user)
+        user_session.touch(ip_address=self._client_ip())
+        self._commit()
+        return user_session
+
+    def end(self) -> None:
+        """Termina la sesión de la petición actual (logout)."""
+        self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
+
+    def get_by_user(self, user: User) -> list[UserSession]:
+        return self.repository.get_by_user(user.id)
+
+    def _delete_by_token(self, token: str | None) -> None:
+        user_session = self.repository.get_by_token(token)
+        if user_session is not None:
+            self.repository.session.delete(user_session)
+            self._commit()
