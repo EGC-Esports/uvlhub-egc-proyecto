@@ -3,7 +3,7 @@ from sqlalchemy import func
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
 
@@ -12,18 +12,22 @@ class HubfileRepository(BaseRepository):
     def __init__(self):
         super().__init__(Hubfile)
 
-    def get_owner_user_by_hubfile(self, hubfile: Hubfile) -> User:
+    def get_owner_user_by_hubfile(self, hubfile: Hubfile) -> User | None:
+        dataset = self.get_dataset_by_hubfile(hubfile)
+        if dataset is None:
+            return None
+        return db.session.query(User).filter(User.id == dataset.user_id).first()
+
+    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> BaseDataset | None:
+        if hubfile.dataset_id is not None:
+            return db.session.query(BaseDataset).filter(BaseDataset.id == hubfile.dataset_id).first()
         return (
-            db.session.query(User)
-            .join(DataSet)
-            .join(FeatureModel)
-            .join(Hubfile)
+            db.session.query(BaseDataset)
+            .join(FeatureModel, FeatureModel.data_set_id == BaseDataset.id)
+            .join(Hubfile, Hubfile.feature_model_id == FeatureModel.id)
             .filter(Hubfile.id == hubfile.id)
             .first()
         )
-
-    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> DataSet:
-        return db.session.query(DataSet).join(FeatureModel).join(Hubfile).filter(Hubfile.id == hubfile.id).first()
 
 
 class HubfileViewRecordRepository(BaseRepository):
