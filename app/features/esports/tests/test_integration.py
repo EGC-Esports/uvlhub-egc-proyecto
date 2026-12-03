@@ -80,7 +80,7 @@ def test_esports_dataset_and_csv_hubfile_download_work_and_appear_in_api(test_ap
     # 3. API pública incluye tanto UVL como Esports
     api_list = test_client.get("/api/v1/datasets/")
     assert api_list.status_code == 200
-    returned_ids = {item["dataset_id"] for item in api_list.get_json()}
+    returned_ids = {item["dataset_id"] for item in api_list.get_json()["items"]}
     assert {uvl_id, esp_id}.issubset(returned_ids)
 
     api_one = test_client.get(f"/api/v1/datasets/{esp_id}")
