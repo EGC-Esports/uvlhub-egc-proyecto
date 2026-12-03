@@ -7,6 +7,7 @@ file endpoints) as well as the ``/api/v1/datasets`` REST resource.
 import io
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -38,13 +39,13 @@ def _signup(test_client, email="owner@example.com", password="ownerpass"):
         return UserRepository().get_by_email(email).id
 
 
-def _make_dataset(user_id, title="Sample dataset", doi=None, tags="tag1,tag2"):
+def _make_dataset(user_id, title="Sample dataset", doi=None, tags="tag1,tag2", deposition_id=7):
     meta = DSMetaDataRepository().create(
         title=title,
         description=f"Description for {title}",
         publication_type=PublicationType.DATA_MANAGEMENT_PLAN,
         dataset_doi=doi,
-        deposition_id=7,
+        deposition_id=deposition_id,
         tags=tags,
     )
     return DataSetRepository().create(
@@ -506,3 +507,96 @@ def test_doi_page_related_datasets_preserves_selenium_selectors(test_client):
     assert "list-group-item" not in card_html
     assert "col-8" not in card_html
     assert "/dataset/download/" not in card_html
+
+
+def _assert_zenodo_record_link(html: str, expected_url: str) -> None:
+    assert "Zenodo record" in html
+    pattern = rf'<a\s+href="{re.escape(expected_url)}"\s+target="_blank">\s*{re.escape(expected_url)}\s*</a>'
+    assert re.search(pattern, html) is not None
+
+
+def test_doi_page_renders_fakenodo_record_link_when_fakenodo_is_configured(test_client, monkeypatch):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        _make_dataset(user_id, title="Fakenodo DS", doi="10.1234/fakenodo-ds", deposition_id=42)
+
+    monkeypatch.setenv("FLASK_ENV", "development")
+    monkeypatch.setenv("ZENODO_API_URL", "http://localhost:5000/fakenodo/api/deposit/depositions")
+
+    response = test_client.get("/doi/10.1234/fakenodo-ds/")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+
+    _assert_zenodo_record_link(html, "http://localhost:5000/fakenodo/api/deposit/depositions/42")
+    assert "https://zenodo.org/records/" not in html
+    assert "https://sandbox.zenodo.org/records/" not in html
+
+
+@pytest.mark.parametrize("flask_env", ["development", "testing"])
+def test_doi_page_renders_sandbox_record_link_without_zenodo_api_url(test_client, monkeypatch, flask_env):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        _make_dataset(user_id, title="Sandbox DS", doi="10.1234/sandbox-ds", deposition_id=15)
+
+    monkeypatch.delenv("ZENODO_API_URL", raising=False)
+    monkeypatch.setenv("FLASK_ENV", flask_env)
+
+    response = test_client.get("/doi/10.1234/sandbox-ds/")
+    assert response.status_code == 200
+    _assert_zenodo_record_link(response.get_data(as_text=True), "https://sandbox.zenodo.org/records/15")
+
+
+def test_doi_page_renders_live_zenodo_record_link_in_production(test_client, monkeypatch):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        _make_dataset(user_id, title="Prod DS", doi="10.1234/prod-ds", deposition_id=99)
+
+    monkeypatch.delenv("ZENODO_API_URL", raising=False)
+    monkeypatch.setenv("FLASK_ENV", "production")
+
+    response = test_client.get("/doi/10.1234/prod-ds/")
+    assert response.status_code == 200
+    _assert_zenodo_record_link(response.get_data(as_text=True), "https://zenodo.org/records/99")
+
+
+def test_unsynchronized_dataset_page_hides_zenodo_record_row_and_skips_zenodo_service(test_client, monkeypatch):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        draft_id = _make_dataset(user_id, title="Local Draft No Record", doi=None, deposition_id=77).id
+
+    called = False
+
+    def spy_get_record_url(*args, **kwargs):
+        nonlocal called
+        called = True
+        return "https://unexpected.example/77"
+
+    monkeypatch.setattr(dataset_routes.zenodo_service, "get_record_url", spy_get_record_url)
+
+    response = test_client.get(f"/dataset/unsynchronized/{draft_id}/")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert called is False
+    assert "Zenodo record" not in html
+
+
+def test_doi_page_without_deposition_id_hides_zenodo_record_row(test_client, monkeypatch):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        _make_dataset(user_id, title="No Deposition DS", doi="10.1234/no-dep", deposition_id=None)
+
+    monkeypatch.setenv("ZENODO_API_URL", "http://localhost:5000/fakenodo/api/deposit/depositions")
+
+    response = test_client.get("/doi/10.1234/no-dep/")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Zenodo record" not in html
+    assert "/fakenodo/api/deposit/depositions/" not in html
+
+
+def test_view_dataset_template_has_no_hardcoded_zenodo_urls():
+    template_path = Path(__file__).resolve().parents[1] / "templates" / "dataset" / "view_dataset.html"
+    template_source = template_path.read_text(encoding="utf-8")
+
+    assert "zenodo.org" not in template_source
+    assert "sandbox.zenodo.org" not in template_source
