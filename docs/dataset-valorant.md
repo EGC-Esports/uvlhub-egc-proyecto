@@ -97,7 +97,7 @@ Columnas: `GameID`, `Team1ID`, `Team2ID`, `RoundHistory`. Se excluye del CSV fin
 5. **Generación de `row_id`:** asignar un identificador entero secuencial empezando en `1` tras la ordenación.
 6. **Ordenación y exportación:** ordenar de forma descendente por fecha y exportar con `df.to_csv(..., index=False, encoding="utf-8-sig")`.
 7. **Validación final:** comprobar que el CSV resultante tiene exactamente **25 columnas**, `row_id` único y conserva los **157.939 registros** sin pérdida ni duplicación.
-8. **Eliminación del row_id** eliminar la columna `row_id` del csv al no ser necesaria en la población de datos posterior debido a un id existente por herencia. 
+8. **Eliminación del row_id** eliminar la columna `row_id` del csv al no ser necesaria en la población de datos posterior debido a un id existente por herencia.
 
 ## 6. Consulta SQL utilizada
 
@@ -139,3 +139,24 @@ ORDER BY m.Date DESC, m.MatchID, g.GameID, s.TeamAbbreviation, s.PlayerName;
 - **Total de columnas:** `24` columnas (24 campos de dominio).
 - **Codificación:** `UTF-8` con BOM (`utf-8-sig`) para compatibilidad directa con herramientas de análisis y hojas de cálculo.
 - **Integridad de nulos:** los valores ausentes en origen permanecen vacíos en el CSV y no se rellenan con ceros artificiales.
+
+## 8. Carga inicial en `esports_dataset`
+
+El seeder `EsportsSeeder` importa las **157.939 filas** del CSV en `app/features/esports/csv/valorant_esports_dataset.csv.gz`. Es el CSV completo comprimido con gzip para reducir el tamaño del recurso versionado; al descomprimirlo conserva las columnas, filas, delimitador `;`, codificación UTF-8 con BOM y valores vacíos del fichero original. Se convierte cada fila con `EsportsDataset.from_csv_row`, por lo que las fechas y estadísticas se guardan con los tipos del modelo y las celdas vacías como `NULL`.
+
+Cada registro usa el usuario `user1@example.com` y metadatos de dataset compartidos (`Valorant Esports Dataset`). `EsportsSeeder` tiene prioridad `3`, después de `AuthSeeder` (prioridad `1`) y `DataSetSeeder` (prioridad `2`), y persiste las filas en lotes de 1.000 para limitar el uso de memoria. El seeder valida la cabecera y comunica explícitamente errores de lectura o conversión.
+
+La carga inicial se ejecuta junto con el resto de datos de ejemplo:
+
+```bash
+rosemary db:seed -y
+```
+
+Para ejecutar únicamente este seeder, la base debe tener antes el usuario de ejemplo:
+
+```bash
+rosemary db:seed auth
+rosemary db:seed esports
+```
+
+El seeder necesita el recurso comprimido incluido en el repositorio y no descarga datos de Internet.
