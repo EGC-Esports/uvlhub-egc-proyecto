@@ -13,7 +13,7 @@ from app.features.esports.models import CSV_COLUMNS, CSV_DELIMITER, Esports, Esp
 
 pytestmark = pytest.mark.unit
 
-EXAMPLE_CSV_PATH = Path(__file__).resolve().parents[1] / "csv_examples" / "valorant-data-example.csv"
+EXAMPLE_CSV_PATH = Path(__file__).resolve().parents[1] / "csv" / "valorant-data-example.csv"
 
 
 def test_esports_feature_is_registered_in_splent_configuration():
@@ -62,7 +62,7 @@ def test_esports_dataset_defines_all_24_documented_csv_columns():
     assert base_columns.issubset(table_columns)
     assert set(CSV_COLUMNS).issubset(table_columns)
 
-   
+
 def test_match_date_csv_value_is_parsed_as_datetime_and_private_attribute_is_not_a_column():
     parsed = EsportsDataset.parse_csv_row({"match_date": "08/01/2022 15:30:45"})
 
@@ -181,7 +181,7 @@ def test_from_csv_row_converts_types_and_preserves_empty_cells_as_none():
 
 
 def test_valorant_example_csv_matches_model_schema_and_parses_all_rows():
-    assert EXAMPLE_CSV_PATH.exists(), "valorant-data-example.csv debe existir en app/features/esports/csv_examples/"
+    assert EXAMPLE_CSV_PATH.exists(), "valorant-data-example.csv debe existir en app/features/esports/csv/"
 
     with EXAMPLE_CSV_PATH.open(encoding="utf-8-sig", newline="") as csv_file:
         reader = csv.DictReader(csv_file, delimiter=CSV_DELIMITER)
