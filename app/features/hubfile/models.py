@@ -1,19 +1,29 @@
 from datetime import datetime, timezone
 
 from flask import request
+from sqlalchemy import event
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset
 
 
 class Hubfile(db.Model):
     __tablename__ = "file"
+    __table_args__ = (
+        db.CheckConstraint(
+            "(feature_model_id IS NOT NULL AND dataset_id IS NULL) "
+            "OR (feature_model_id IS NULL AND dataset_id IS NOT NULL)",
+            name="ck_file_single_owner",
+        ),
+    )
+
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     checksum = db.Column(db.String(120), nullable=False)
     size = db.Column(db.Integer, nullable=False)
-    feature_model_id = db.Column(db.Integer, db.ForeignKey("feature_model.id"), nullable=False)
+    feature_model_id = db.Column(db.Integer, db.ForeignKey("feature_model.id"), nullable=True)
+    dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id", name="fk_file_dataset_id"), nullable=True)
 
     def get_formatted_size(self):
         from app.features.dataset.services import SizeService
@@ -25,7 +35,7 @@ class Hubfile(db.Model):
 
         return HubfileService().get_owner_user_by_hubfile(self)
 
-    def get_dataset(self) -> DataSet:
+    def get_dataset(self) -> BaseDataset:
         from app.features.hubfile.services import HubfileService
 
         return HubfileService().get_dataset_by_hubfile(self)
@@ -76,3 +86,13 @@ class HubfileDownloadRecord(db.Model):
             f"date={self.download_date} "
             f"cookie={self.download_cookie}>"
         )
+
+
+@event.listens_for(Hubfile, "before_insert")
+@event.listens_for(Hubfile, "before_update")
+def _validate_hubfile_single_owner(_mapper, _connection, target: Hubfile) -> None:
+    """Garantiza que cada Hubfile pertenezca exactamente a un FeatureModel o a un BaseDataset."""
+    has_fm = target.feature_model_id is not None or target.feature_model is not None
+    has_ds = target.dataset_id is not None or getattr(target, "owner_dataset", None) is not None
+    if has_fm == has_ds:
+        raise ValueError("Hubfile must belong to either a feature_model or a dataset, not both or neither.")
