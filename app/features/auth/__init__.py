@@ -23,3 +23,8 @@ def init_feature(app: Flask) -> None:
         from app.features.auth.models import User
 
         return User.query.get(int(user_id))
+
+    # Sesiones en servidor con IP, dispositivo y última actividad (WI-4.1).
+    from app.features.auth.session_tracking import init_session_tracking
+
+    init_session_tracking(app)
