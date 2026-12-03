@@ -22,6 +22,7 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 | DEC-007 | [DEC-007-bloque-related-datasets-y-documentacion.md](decisiones/DEC-007-bloque-related-datasets-y-documentacion.md) | Aceptada | Decisiones de diseño del bloque visual *Related datasets*, límites, borradores y ubicación de la documentación (#25) |
 | DEC-008 | [DEC-008-fakenodo-almacenamiento-y-extensiones.md](decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md) | Propuesta (pendiente de aprobación del equipo) | Almacenamiento en memoria y restricción a archivos CSV/UVL en fakenodo |
 | DEC-009 | [DEC-009-enlaces-dinamicos-zenodo-fakenodo.md](decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md) | Aceptada | Derivación dinámica de enlaces de registro Zenodo/FakeNode desde `ZENODO_API_URL` en `view_dataset.html` (#17) |
+| DEC-010 | [DEC-010-login-con-segundo-factor.md](decisiones/DEC-010-login-con-segundo-factor.md) | Aceptada | Login en dos pasos con el 2FA activo: sin sesión ni cookie "remember me" hasta validar el código TOTP o de recuperación (#20) |
 
 ## Cómo añadir una nueva entrada
 
