@@ -26,10 +26,11 @@ RECOVERY_CODE_GROUP = 4
 # Sin caracteres que se confunden al copiarlos a mano (0/o, 1/l/i).
 RECOVERY_CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 
-# Sesiones en servidor (WI-4.1). 45 caracteres caben en una IPv6 con IPv4
-# embebida; el User-Agent se recorta a la longitud de la columna.
+# Sesiones en servidor (WI-4.1 / WI-4.2). 45 caracteres caben en una IPv6 con
+# IPv4 embebida; el User-Agent se recorta a la longitud de la columna.
 SESSION_IP_MAX_LENGTH = 45
 SESSION_USER_AGENT_MAX_LENGTH = 512
+SESSION_LOGIN_ID_SEPARATOR = ":"
 
 
 class User(db.Model, UserMixin):
@@ -184,9 +185,10 @@ class UserSession(db.Model):
     user_agent = db.Column(db.String(SESSION_USER_AGENT_MAX_LENGTH), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
     last_activity_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
+    revoked_at = db.Column(db.DateTime, nullable=True)
 
     def __repr__(self):
-        return f"<UserSession {self.id} user={self.user_id}>"
+        return f"<UserSession {self.id} user={self.user_id} revoked={self.is_revoked}>"
 
     @staticmethod
     def generate_token() -> str:
@@ -195,6 +197,21 @@ class UserSession(db.Model):
     @staticmethod
     def hash_token(token: str) -> str:
         return hashlib.sha256(str(token).encode()).hexdigest()
+
+    @staticmethod
+    def make_login_id(user_id: int, token: str) -> str:
+        """Identificador compuesto ``<user_id>:<token>`` para Flask-Login y 'remember me'."""
+        return f"{user_id}{SESSION_LOGIN_ID_SEPARATOR}{token}"
+
+    @staticmethod
+    def parse_login_id(raw_id: str | None) -> tuple[int, str] | None:
+        """Separa ``<user_id>:<token>``; devuelve None si falta el token o no es válido."""
+        if not raw_id or SESSION_LOGIN_ID_SEPARATOR not in str(raw_id):
+            return None
+        user_part, token = str(raw_id).split(SESSION_LOGIN_ID_SEPARATOR, 1)
+        if not user_part.isdigit() or not token:
+            return None
+        return int(user_part), token
 
     @classmethod
     def from_token(cls, token: str, **kwargs) -> "UserSession":
@@ -213,9 +230,22 @@ class UserSession(db.Model):
         return str(user_agent)[:SESSION_USER_AGENT_MAX_LENGTH]
 
     @property
+    def is_revoked(self) -> bool:
+        return self.revoked_at is not None
+
+    @property
+    def is_active(self) -> bool:
+        return self.revoked_at is None
+
+    @property
     def device(self) -> DeviceInfo:
         """Navegador, sistema operativo y tipo de dispositivo según el User-Agent."""
         return parse_user_agent(self.user_agent)
+
+    def revoke(self, now: datetime | None = None) -> None:
+        """Marca la sesión como revocada sin alterar la fecha si ya lo estaba."""
+        if self.revoked_at is None:
+            self.revoked_at = now or _utcnow()
 
     def touch(self, ip_address: str | None = None, now: datetime | None = None) -> None:
         """Marca actividad en la sesión: hora actual y, si se conoce, la IP."""

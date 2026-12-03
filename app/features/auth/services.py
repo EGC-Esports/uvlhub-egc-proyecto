@@ -1,7 +1,7 @@
 import os
 import time
 
-from flask import request, session
+from flask import has_request_context, request, session
 from flask_login import current_user, login_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
@@ -130,6 +130,10 @@ class TwoFactorService(BaseService):
             return None
         user.two_factor_enabled = True
         plain_codes = self._replace_recovery_codes(user)
+        # Invalida las demás sesiones (y sus cookies "remember me") emitidas
+        # antes de activar el 2FA, manteniendo la sesión actual que acaba de
+        # confirmar un código TOTP válido (DEC-010, WI-4.2).
+        UserSessionService().revoke_others(user, commit=False)
         self._commit()
         return plain_codes
 
@@ -256,17 +260,14 @@ class TwoFactorLoginService:
 
 
 class UserSessionService(BaseService):
-    """Sesiones de usuario guardadas en el servidor (WI-4.1, #21).
+    """Sesiones de usuario guardadas en el servidor (WI-4.1 / WI-4.2, #21, #22).
 
     Cada login crea una fila en ``user_session`` con la IP, el User-Agent, la
-    hora de inicio y la de última actividad, y deja en la sesión de Flask un
-    token aleatorio que la identifica. En cada petición autenticada se busca la
-    fila por ese token y se actualizan la última actividad y la IP; el logout
-    la borra.
-
-    Se engancha a Flask-Login mediante sus señales y un ``before_request``
-    (ver ``app/features/auth/__init__.py``), así que vale para cualquier ruta
-    que llame a ``login_user``: el login con y sin 2FA y el registro.
+    hora de inicio y la de última actividad, y enlaza tanto la sesión de Flask
+    como la cookie "remember me" a ese token (``<user_id>:<token>`` en
+    ``session["_user_id"]``). Si la sesión se revoca o se borra, el cargador de
+    Flask-Login y el middleware ``before_request`` rechazan el acceso de
+    inmediato e invalidan también cualquier cookie "remember me" asociada.
     """
 
     def __init__(self):
@@ -293,7 +294,9 @@ class UserSessionService(BaseService):
         """Registra una sesión nueva para el usuario y guarda su token en la cookie.
 
         Si la cookie ya llevaba una sesión (otro login sin logout entremedias),
-        esa se da por terminada.
+        esa se da por terminada. También guarda ``<user_id>:<token>`` en
+        ``_user_id`` para que la cookie "remember me" que emite Flask-Login
+        quede vinculada a esta sesión concreta.
         """
         self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
         token = UserSession.generate_token()
@@ -306,35 +309,86 @@ class UserSessionService(BaseService):
         self.repository.session.add(user_session)
         self._commit()
         session[SERVER_SESSION_KEY] = token
+        session["_user_id"] = UserSession.make_login_id(user.id, token)
         return user_session
 
     def current(self, user: User) -> UserSession | None:
-        """Sesión en servidor de la petición actual, si pertenece a ``user``."""
-        user_session = self.repository.get_by_token(session.get(SERVER_SESSION_KEY))
+        """Sesión activa en servidor de la petición actual, si pertenece a ``user``."""
+        user_session = self.repository.get_active_by_token(session.get(SERVER_SESSION_KEY))
         if user_session is None or user_session.user_id != user.id:
             return None
         return user_session
 
-    def track_request(self, user: User) -> UserSession:
-        """Actualiza la última actividad de la sesión de la petición actual.
+    def validate_login_id(self, raw_id: str | None) -> tuple[User, UserSession, str] | None:
+        """Valida ``<user_id>:<token>`` contra una sesión activa en servidor.
 
-        Si la cookie no tiene una sesión registrada del usuario (se ha
-        restaurado con la cookie "remember me", o es anterior a esta tabla),
-        se registra una nueva.
+        Devuelve ``(user, user_session, token)`` si la sesión existe, pertenece
+        al usuario y no está revocada; en caso contrario devuelve ``None``.
+        """
+        parsed = UserSession.parse_login_id(raw_id)
+        if parsed is None:
+            return None
+        user_id, token = parsed
+        user_session = self.repository.get_active_by_token(token)
+        if user_session is None or user_session.user_id != user_id:
+            return None
+        user = User.query.get(user_id)
+        if user is None:
+            return None
+        return user, user_session, token
+
+    def track_request(self, user: User) -> UserSession | None:
+        """Actualiza la última actividad de la sesión activa de la petición.
+
+        Si la sesión ya no existe o ha sido revocada, no registra una nueva y
+        devuelve ``None`` para que el middleware cierre el acceso de inmediato.
         """
         user_session = self.current(user)
         if user_session is None:
-            return self.start(user)
+            return None
         user_session.touch(ip_address=self._client_ip())
         self._commit()
         return user_session
+
+    def revoke(self, user_session: UserSession, *, commit: bool = True) -> None:
+        """Marca como revocada una sesión concreta."""
+        user_session.revoke()
+        if commit:
+            self._commit()
+
+    def revoke_by_id(self, user: User, session_id: int) -> bool:
+        """Revoca una sesión de ``user`` por id. False si no existe o ya estaba revocada."""
+        user_session = self.repository.get_by_id_and_user(session_id, user.id)
+        if user_session is None or user_session.is_revoked:
+            return False
+        user_session.revoke()
+        self._commit()
+        return True
+
+    def revoke_all(self, user: User, *, exclude_token: str | None = None, commit: bool = True) -> int:
+        """Revoca todas las sesiones activas de ``user``, salvo ``exclude_token`` si se indica."""
+        exclude_hash = UserSession.hash_token(exclude_token) if exclude_token else None
+        revoked = 0
+        for user_session in self.repository.get_by_user(user.id):
+            if exclude_hash and user_session.token_hash == exclude_hash:
+                continue
+            user_session.revoke()
+            revoked += 1
+        if revoked and commit:
+            self._commit()
+        return revoked
+
+    def revoke_others(self, user: User, *, commit: bool = True) -> int:
+        """Revoca todas las sesiones activas de ``user`` excepto la de la petición actual."""
+        current_token = session.get(SERVER_SESSION_KEY) if has_request_context() else None
+        return self.revoke_all(user, exclude_token=current_token, commit=commit)
 
     def end(self) -> None:
         """Termina la sesión de la petición actual (logout)."""
         self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
 
-    def get_by_user(self, user: User) -> list[UserSession]:
-        return self.repository.get_by_user(user.id)
+    def get_by_user(self, user: User, *, include_revoked: bool = False) -> list[UserSession]:
+        return self.repository.get_by_user(user.id, include_revoked=include_revoked)
 
     def _delete_by_token(self, token: str | None) -> None:
         user_session = self.repository.get_by_token(token)
