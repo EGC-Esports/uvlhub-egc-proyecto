@@ -5,6 +5,8 @@
 - **Autor:** Pedro José Payán Aguilera (@ThePayan)
 - **Fecha:** 26 de noviembre de 2026
 
+> **Actualización tras `#10` (`WI-1.3`, `DEC-012`):** la jerarquía polimórfica prevista en la sección 4 ya está implementada mediante *Single Table Inheritance* (`BaseDataset` en `data_set` con discriminador `dataset_type`, subtipos `UVLDataset` y `EsportsDataset`), `User.data_sets` apunta a `BaseDataset`, y `Hubfile` (`file`) soporta `dataset_id` (nullable junto con `feature_model_id` bajo la restricción `ck_file_single_owner`) en `migrations/versions/004.py`.
+
 ## Objetivo
 
 uvlhub da por hecho que todo dataset es un conjunto de modelos de características en UVL. Para convertirlo en Esports-hub, cuyos datasets son partidas de Valorant en CSV (DEC-001 del diario del equipo), sin romper lo que ya funciona, esta issue hace dos cosas:
