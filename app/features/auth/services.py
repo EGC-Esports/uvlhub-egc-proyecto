@@ -1,13 +1,28 @@
 import os
+import time
 
+from flask import request, session
 from flask_login import current_user, login_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
-from app.features.auth.models import RECOVERY_CODE_COUNT, RecoveryCode, User
-from app.features.auth.repositories import RecoveryCodeRepository, UserRepository
+from app.features.auth.models import RECOVERY_CODE_COUNT, RecoveryCode, User, UserSession
+from app.features.auth.repositories import RecoveryCodeRepository, UserRepository, UserSessionRepository
 from app.features.profile.models import UserProfile
 from app.features.profile.repositories import UserProfileRepository
+
+LOGIN_METHOD_TOTP = "totp"
+LOGIN_METHOD_RECOVERY = "recovery"
+
+# Login a medias: contraseña correcta y código 2FA aún sin introducir.
+PENDING_LOGIN_SESSION_KEY = "pending_2fa_login"
+# Tiempo para escribir el código tras la contraseña (s).
+PENDING_LOGIN_MAX_AGE = 300
+# Códigos erróneos permitidos antes de volver a pedir la contraseña.
+PENDING_LOGIN_MAX_ATTEMPTS = 5
+
+# Clave de la cookie de sesión de Flask con el token de la sesión en servidor.
+SERVER_SESSION_KEY = "server_session_token"
 
 
 class AuthenticationService(BaseService):
@@ -15,12 +30,16 @@ class AuthenticationService(BaseService):
         super().__init__(UserRepository())
         self.user_profile_repository = UserProfileRepository()
 
-    def login(self, email, password, remember=True):
+    def authenticate(self, email, password) -> User | None:
+        """Comprueba email y contraseña sin iniciar sesión.
+
+        Solo es el primer factor: quien llame decide si puede iniciar sesión ya
+        o si antes tiene que pedir el código 2FA (ver TwoFactorLoginService).
+        """
         user = self.repository.get_by_email(email)
         if user is not None and user.check_password(password):
-            login_user(user, remember=remember)
-            return True
-        return False
+            return user
+        return None
 
     def is_email_available(self, email: str) -> bool:
         return self.repository.get_by_email(email) is None
@@ -143,6 +162,20 @@ class TwoFactorService(BaseService):
         self._commit()
         return True
 
+    def verify_login_code(self, user: User, code: str) -> str | None:
+        """Segundo factor del login: acepta un código TOTP o uno de recuperación.
+
+        Devuelve "totp" o "recovery" según el que haya servido, o None si no es
+        válido. El código de recuperación queda gastado al aceptarse.
+        """
+        if not user.two_factor_enabled:
+            return None
+        if user.verify_totp(code):
+            return LOGIN_METHOD_TOTP
+        if self.use_recovery_code(user, code):
+            return LOGIN_METHOD_RECOVERY
+        return None
+
     def remaining_recovery_codes(self, user: User) -> int:
         return len(self.repository.get_unused_by_user(user.id))
 
@@ -151,3 +184,160 @@ class TwoFactorService(BaseService):
         plain_codes = [RecoveryCode.generate_plain_code() for _ in range(count)]
         user.recovery_codes = [RecoveryCode.from_plain(code) for code in plain_codes]
         return plain_codes
+
+
+class TwoFactorLoginService:
+    """Login en dos pasos cuando el usuario tiene el 2FA activo.
+
+    Tras la contraseña no se llama a login_user: se guarda en la sesión qué
+    usuario está a medias y si marcó "remember me". login_user (y con él la
+    cookie de "remember me") solo llega cuando el código es válido, así que
+    ninguna ruta de login deja entrar sin el segundo factor.
+
+    El login a medias caduca a los PENDING_LOGIN_MAX_AGE segundos y se descarta
+    tras PENDING_LOGIN_MAX_ATTEMPTS códigos erróneos, con lo que hay que volver
+    a escribir la contraseña. Con la sesión en una cookie firmada, quien guarde
+    una cookie antigua puede reenviarla para reiniciar el contador, pero no
+    alargar el plazo: el límite de tiempo es el que acota los intentos.
+    """
+
+    def __init__(self):
+        self.user_repository = UserRepository()
+
+    def start(self, user: User, remember: bool) -> None:
+        session[PENDING_LOGIN_SESSION_KEY] = {
+            "user_id": user.id,
+            "remember": bool(remember),
+            "started_at": time.time(),
+            "attempts": 0,
+        }
+
+    def _pending(self) -> dict | None:
+        pending = session.get(PENDING_LOGIN_SESSION_KEY)
+        if not isinstance(pending, dict):
+            return None
+        started_at = pending.get("started_at")
+        if not isinstance(started_at, (int, float)) or time.time() - started_at > PENDING_LOGIN_MAX_AGE:
+            self.clear()
+            return None
+        return pending
+
+    def pending_user(self) -> User | None:
+        """Usuario que espera el segundo factor, o None si no hay o ha caducado."""
+        pending = self._pending()
+        if pending is None:
+            return None
+        user_id = pending.get("user_id")
+        user = self.user_repository.get_by_id(user_id) if isinstance(user_id, int) else None
+        if user is None or not user.two_factor_enabled:
+            self.clear()
+            return None
+        return user
+
+    def register_failed_attempt(self) -> bool:
+        """Cuenta un código erróneo. False si se han agotado los intentos."""
+        pending = self._pending()
+        if pending is None:
+            return False
+        pending["attempts"] = int(pending.get("attempts", 0)) + 1
+        if pending["attempts"] >= PENDING_LOGIN_MAX_ATTEMPTS:
+            self.clear()
+            return False
+        session[PENDING_LOGIN_SESSION_KEY] = pending
+        return True
+
+    def complete(self, user: User) -> None:
+        """Inicia la sesión del usuario respetando su elección de "remember me"."""
+        pending = session.pop(PENDING_LOGIN_SESSION_KEY, None) or {}
+        login_user(user, remember=bool(pending.get("remember", False)))
+
+    def clear(self) -> None:
+        session.pop(PENDING_LOGIN_SESSION_KEY, None)
+
+
+class UserSessionService(BaseService):
+    """Sesiones de usuario guardadas en el servidor (WI-4.1, #21).
+
+    Cada login crea una fila en ``user_session`` con la IP, el User-Agent, la
+    hora de inicio y la de última actividad, y deja en la sesión de Flask un
+    token aleatorio que la identifica. En cada petición autenticada se busca la
+    fila por ese token y se actualizan la última actividad y la IP; el logout
+    la borra.
+
+    Se engancha a Flask-Login mediante sus señales y un ``before_request``
+    (ver ``app/features/auth/__init__.py``), así que vale para cualquier ruta
+    que llame a ``login_user``: el login con y sin 2FA y el registro.
+    """
+
+    def __init__(self):
+        super().__init__(UserSessionRepository())
+
+    def _commit(self):
+        try:
+            self.repository.session.commit()
+        except Exception:
+            self.repository.session.rollback()
+            raise
+
+    @staticmethod
+    def _client_ip() -> str | None:
+        # Detrás de un proxy, remote_addr es la IP del proxy salvo que la app
+        # aplique ProxyFix (TRUSTED_PROXY_COUNT, ver app/__init__.py).
+        return request.remote_addr
+
+    @staticmethod
+    def _client_user_agent() -> str | None:
+        return request.headers.get("User-Agent")
+
+    def start(self, user: User) -> UserSession:
+        """Registra una sesión nueva para el usuario y guarda su token en la cookie.
+
+        Si la cookie ya llevaba una sesión (otro login sin logout entremedias),
+        esa se da por terminada.
+        """
+        self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
+        token = UserSession.generate_token()
+        user_session = UserSession.from_token(
+            token,
+            user_id=user.id,
+            ip_address=UserSession.clean_ip(self._client_ip()),
+            user_agent=UserSession.clean_user_agent(self._client_user_agent()),
+        )
+        self.repository.session.add(user_session)
+        self._commit()
+        session[SERVER_SESSION_KEY] = token
+        return user_session
+
+    def current(self, user: User) -> UserSession | None:
+        """Sesión en servidor de la petición actual, si pertenece a ``user``."""
+        user_session = self.repository.get_by_token(session.get(SERVER_SESSION_KEY))
+        if user_session is None or user_session.user_id != user.id:
+            return None
+        return user_session
+
+    def track_request(self, user: User) -> UserSession:
+        """Actualiza la última actividad de la sesión de la petición actual.
+
+        Si la cookie no tiene una sesión registrada del usuario (se ha
+        restaurado con la cookie "remember me", o es anterior a esta tabla),
+        se registra una nueva.
+        """
+        user_session = self.current(user)
+        if user_session is None:
+            return self.start(user)
+        user_session.touch(ip_address=self._client_ip())
+        self._commit()
+        return user_session
+
+    def end(self) -> None:
+        """Termina la sesión de la petición actual (logout)."""
+        self._delete_by_token(session.pop(SERVER_SESSION_KEY, None))
+
+    def get_by_user(self, user: User) -> list[UserSession]:
+        return self.repository.get_by_user(user.id)
+
+    def _delete_by_token(self, token: str | None) -> None:
+        user_session = self.repository.get_by_token(token)
+        if user_session is not None:
+            self.repository.session.delete(user_session)
+            self._commit()
