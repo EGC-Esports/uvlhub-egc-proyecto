@@ -1,6 +1,6 @@
 from splent_framework.repositories.BaseRepository import BaseRepository
 
-from app.features.auth.models import RecoveryCode, User
+from app.features.auth.models import RecoveryCode, User, UserSession
 
 
 class UserRepository(BaseRepository):
@@ -34,3 +34,21 @@ class RecoveryCodeRepository(BaseRepository):
 
     def get_unused_by_user_and_hash(self, user_id: int, code_hash: str) -> RecoveryCode | None:
         return self.model.query.filter_by(user_id=user_id, code_hash=code_hash, used_at=None).first()
+
+
+class UserSessionRepository(BaseRepository):
+    def __init__(self):
+        super().__init__(UserSession)
+
+    def get_by_token(self, token: str) -> UserSession | None:
+        if not token:
+            return None
+        return self.model.query.filter_by(token_hash=UserSession.hash_token(token)).first()
+
+    def get_by_user(self, user_id: int) -> list[UserSession]:
+        """Sesiones del usuario, la de actividad más reciente primero."""
+        return (
+            self.model.query.filter_by(user_id=user_id)
+            .order_by(self.model.last_activity_at.desc(), self.model.id.desc())
+            .all()
+        )
