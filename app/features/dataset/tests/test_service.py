@@ -557,3 +557,26 @@ def test_get_trending_datasets_handles_empty_period_ties_and_non_utc_now(test_ap
 
         tied = service.get_trending_datasets("views", "week", now=cet_now)
         assert [row["dataset_id"] for row in tied] == [ds_first.id, ds_second.id]
+
+
+def test_save_temp_file_dispatches_by_dataset_type_and_preserves_uvl(test_app, clean_database, monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    with test_app.app_context():
+        owner = _make_user("dispatch@example.com")
+        service = DataSetService()
+
+        uvl_res = service.save_temp_file(_uvl_upload("model.uvl"), owner, dataset_type="uvl")
+        assert uvl_res["code"] == 200
+        assert uvl_res["filename"] == "model.uvl"
+
+        csv_as_uvl = service.save_temp_file(_uvl_upload("matches.csv", b"a;b\n1;2\n"), owner, dataset_type="uvl")
+        assert csv_as_uvl["code"] == 400
+        assert csv_as_uvl["message"] == "No valid file"
+
+        invalid_type = service.save_temp_file(_uvl_upload("model.uvl"), owner, dataset_type="unknown")
+        assert invalid_type["code"] == 400
+
+        traversal_del = service.delete_temp_file("../model.uvl", owner)
+        assert traversal_del["code"] == 400
+        assert traversal_del["error"] == "Error: invalid filename"
