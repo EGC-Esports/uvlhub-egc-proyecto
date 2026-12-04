@@ -1,7 +1,7 @@
 # DEC-006: fakenodo como feature de desarrollo
 
 - **Fecha:** 1 de diciembre de 2026
-- **Estado:** propuesta (pendiente de aprobación del equipo)
+- **Estado:** Aceptada
 - **Participantes:** pendiente de completar en la reunión en la que se apruebe
 - **Relacionado con:** issue #14 (WI-2.1), sub-issue de #2 (WI-fakenodo, issue 177 del repositorio original)
 

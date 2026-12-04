@@ -1,7 +1,7 @@
 # DEC-011: Sesiones de usuario guardadas en el servidor
 
 - **Fecha:** 3 de diciembre de 2026
-- **Estado:** propuesta (pendiente de aprobación del equipo)
+- **Estado:** Aceptada
 - **Participantes:** David Lozano Acosta
 - **Relacionado con:** issue #21 (`WI-4.1` / `WI202-1`), issue padre #4 (`Active session management`), issue #22 (`WI-4.2`), [DEC-010](DEC-010-login-con-segundo-factor.md)
 

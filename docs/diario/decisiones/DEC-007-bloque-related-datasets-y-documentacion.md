@@ -1,7 +1,7 @@
 # DEC-007: Diseño del bloque 'Related datasets' y documentación de recomendaciones
 
 - **Fecha:** 30 de noviembre de 2026
-- **Estado:** aceptada
+- **Estado:** Aceptada
 - **Participantes:** Rocío Morato Aguilar (@Rma816)
 - **Relacionado con:** issue #25 (`WI-5.2` / `WI209-2`), issue padre #5 (`WI-5`), issue previa #24 (`WI-5.1`), [wi-5.1-algoritmo-recomendaciones.md](../../arquitectura/wi-5.1-algoritmo-recomendaciones.md)
 

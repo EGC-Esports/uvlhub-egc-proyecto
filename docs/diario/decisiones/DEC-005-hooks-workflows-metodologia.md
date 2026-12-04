@@ -1,7 +1,7 @@
 # DEC-005: Hooks locales, workflows de CI/CD y metodología de trabajo
 
 - **Fecha:** 20 de noviembre de 2026
-- **Estado:** aceptada
+- **Estado:** Aceptada
 - **Redacta:** Pedro José Payán Aguilera (Project Manager)
 - **Relacionado con:** [acta fundacional](../actas/acta-fundacional.md) (§7 y §8), [DEC-003](./DEC-003-comunicacion-y-reuniones.md), [DEC-004](./DEC-004-tareas-y-ci.md)
 

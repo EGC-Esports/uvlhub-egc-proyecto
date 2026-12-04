@@ -13,19 +13,20 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 
 | ID | Documento | Estado | Resumen |
 | --- | --- | --- | --- |
-| DEC-001 | [DEC-001-dominio-valorant.md](decisiones/DEC-001-dominio-valorant.md) | Aceptada por el equipo (pendiente de aprobación del tutor) | Elección de partidos de Valorant en CSV como dominio inicial del hub |
-| DEC-002 | [DEC-002-roles.md](decisiones/DEC-002-roles.md) | Aceptada (completada en el Acta Fundacional) | Asignación inicial de Project Manager (Pedro) y DevOps (David) |
+| DEC-001 | [DEC-001-dominio-valorant.md](decisiones/DEC-001-dominio-valorant.md) | Aceptada | Elección de partidos de Valorant en CSV como dominio inicial del hub |
+| DEC-002 | [DEC-002-roles.md](decisiones/DEC-002-roles.md) | Aceptada | Asignación inicial de Project Manager (Pedro) y DevOps (David) |
 | DEC-003 | [DEC-003-comunicacion-y-reuniones.md](decisiones/DEC-003-comunicacion-y-reuniones.md) | Aceptada | Canales de comunicación, cadencia de reuniones y resumen semanal |
 | DEC-004 | [DEC-004-tareas-y-ci.md](decisiones/DEC-004-tareas-y-ci.md) | Aceptada | Gestión de tareas en GitHub Projects, EGCFlow, pruebas y CI/CD |
 | DEC-005 | [DEC-005-hooks-workflows-metodologia.md](decisiones/DEC-005-hooks-workflows-metodologia.md) | Aceptada | Definición operativa de hooks locales, workflows de GitHub Actions y metodología de trabajo |
-| DEC-006 | [DEC-006-fakenodo-como-feature.md](decisiones/DEC-006-fakenodo-como-feature.md) | Propuesta (pendiente de aprobación del equipo) | fakenodo como feature de desarrollo, conectada con `ZENODO_API_URL` |
+| DEC-006 | [DEC-006-fakenodo-como-feature.md](decisiones/DEC-006-fakenodo-como-feature.md) | Aceptada | fakenodo como feature de desarrollo, conectada con `ZENODO_API_URL` |
 | DEC-007 | [DEC-007-bloque-related-datasets-y-documentacion.md](decisiones/DEC-007-bloque-related-datasets-y-documentacion.md) | Aceptada | Decisiones de diseño del bloque visual *Related datasets*, límites, borradores y ubicación de la documentación (#25) |
-| DEC-008 | [DEC-008-fakenodo-almacenamiento-y-extensiones.md](decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md) | Propuesta (pendiente de aprobación del equipo) | Almacenamiento en memoria y restricción a archivos CSV/UVL en fakenodo |
+| DEC-008 | [DEC-008-fakenodo-almacenamiento-y-extensiones.md](decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md) | Aceptada | Almacenamiento en memoria y restricción a archivos CSV/UVL en fakenodo |
 | DEC-009 | [DEC-009-enlaces-dinamicos-zenodo-fakenodo.md](decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md) | Aceptada | Derivación dinámica de enlaces de registro Zenodo/FakeNode desde `ZENODO_API_URL` en `view_dataset.html` (#17) |
 | DEC-010 | [DEC-010-login-con-segundo-factor.md](decisiones/DEC-010-login-con-segundo-factor.md) | Aceptada | Login en dos pasos con el 2FA activo: sin sesión ni cookie "remember me" hasta validar el código TOTP o de recuperación (#20) |
-| DEC-011 | [DEC-011-sesiones-en-servidor.md](decisiones/DEC-011-sesiones-en-servidor.md) | Propuesta (pendiente de aprobación del equipo) | Sesiones guardadas en una tabla propia (`user_session`) con IP, dispositivo, inicio y última actividad, enganchadas a las señales de Flask-Login (#21) |
-| DEC-012 | [DEC-012-revocacion-sesiones-y-remember-me.md](decisiones/DEC-012-revocacion-sesiones-y-remember-me.md) | Propuesta (pendiente de aprobación del equipo) | Revocación inmediata de sesiones (`revoked_at`) e invalidación de cookies `remember_token` mediante `<user_id>:<token>` en Flask-Login (#22) |
+| DEC-011 | [DEC-011-sesiones-en-servidor.md](decisiones/DEC-011-sesiones-en-servidor.md) | Aceptada | Sesiones guardadas en una tabla propia (`user_session`) con IP, dispositivo, inicio y última actividad, enganchadas a las señales de Flask-Login (#21) |
+| DEC-012 | [DEC-012-revocacion-sesiones-y-remember-me.md](decisiones/DEC-012-revocacion-sesiones-y-remember-me.md) | Aceptada | Revocación inmediata de sesiones (`revoked_at`) e invalidación de cookies `remember_token` mediante `<user_id>:<token>` en Flask-Login (#22) |
 | DEC-013 | [DEC-013-jerarquia-polimorfica-sti-y-hubfile-esports.md](decisiones/DEC-013-jerarquia-polimorfica-sti-y-hubfile-esports.md) | Aceptada | Jerarquía polimórfica STI en `data_set`, `Hubfile.dataset_id` con propietario único y dataset único con CSV completo en `EsportsSeeder` (#10) |
+| DEC-014 | [DEC-014-publicacion-doi-y-versionado-fakenodo.md](decisiones/DEC-014-publicacion-doi-y-versionado-fakenodo.md) | Aceptada | Publicación, DOI y versionado en fakenodo con el flujo de Zenodo (`edit`, `newversion`, ficheros bloqueados) y DOI con el prefijo de pruebas `10.5072` (#16) |
 
 ## Cómo añadir una nueva entrada
 
