@@ -18,13 +18,9 @@ def init_feature(app: Flask) -> None:
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
 
-    @login_manager.user_loader
-    def load_user(user_id):
-        from app.features.auth.models import User
+    # Sesiones en servidor, revocación inmediata e invalidación de 'remember me'
+    # (WI-4.1 y WI-4.2).
+    from app.features.auth.session_tracking import init_session_tracking, load_user_from_session
 
-        return User.query.get(int(user_id))
-
-    # Sesiones en servidor con IP, dispositivo y última actividad (WI-4.1).
-    from app.features.auth.session_tracking import init_session_tracking
-
+    login_manager.user_loader(load_user_from_session)
     init_session_tracking(app)

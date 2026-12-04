@@ -94,7 +94,7 @@ def _apply_proxy_fix(app: Flask) -> None:
     if count < 0:
         raise RuntimeError(f"TRUSTED_PROXY_COUNT must not be negative, got {count}")
     if count:
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=count)
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=count, x_proto=0)
 
 
 def _setup_jinja_globals(app: Flask) -> None:

@@ -71,7 +71,7 @@ class BaseDataset(db.Model):
     publicación) viven en ``DSMetaData``; las descargas y visitas, en
     ``DSDownloadRecord`` y ``DSViewRecord``.
 
-    Ver ``docs/arquitectura/wi-1.1-acoplamiento-uvl-basedataset.md`` y ``DEC-012``.
+    Ver ``docs/arquitectura/wi-1.1-acoplamiento-uvl-basedataset.md`` y ``DEC-013``.
     """
 
     __tablename__ = "data_set"
