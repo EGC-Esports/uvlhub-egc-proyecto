@@ -24,8 +24,9 @@ SEEDED_DATASET_TITLES = {
     "Sample dataset 2",
     "Sample dataset 3",
     "Sample dataset 4",
+    "Valorant Esports Dataset",
 }
-SEEDED_DATASET_COUNT = 4
+SEEDED_DATASET_COUNT = 5
 SEEDED_FEATURE_MODEL_COUNT = 12
 LATEST_DATASETS_SHOWN = 5
 
