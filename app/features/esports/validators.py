@@ -86,6 +86,9 @@ def _validate_headers(fieldnames: list[str] | None) -> None:
     if any(col is None or col.strip() == "" for col in fieldnames):
         raise ValueError("La cabecera del CSV contiene columnas vacías.")
 
+    if any("\x00" in col for col in fieldnames):
+        raise ValueError("La cabecera del CSV contiene caracteres nulos no válidos (formato CSV inválido).")
+
     seen: set[str] = set()
     duplicates: list[str] = []
     for col in fieldnames:
@@ -208,6 +211,10 @@ def validate_esports_csv(path: Path) -> int:
             for line_number, row in enumerate(reader, start=2):
                 if None in row:
                     raise ValueError(f"El CSV contiene columnas adicionales en la línea {line_number}.")
+                if any(isinstance(v, str) and "\x00" in v for v in row.values()):
+                    raise ValueError(
+                        f"Fila inválida en la línea {line_number}: contiene caracteres nulos (formato CSV inválido)."
+                    )
                 if all(v is _MISSING or v is None or (isinstance(v, str) and v.strip() == "") for v in row.values()):
                     raise ValueError(f"Fila inválida en la línea {line_number}: la fila está vacía.")
                 try:
