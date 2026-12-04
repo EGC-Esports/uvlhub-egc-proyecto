@@ -158,3 +158,36 @@ rosemary db:seed esports
 ```
 
 El seeder necesita el recurso comprimido incluido en el repositorio y no descarga datos de Internet.
+
+## 9. Validación sintáctica y flujo de subida CSV (`WI-1.4`, `#11`)
+
+### 9.1. Reglas del validador (`app/features/esports/validators.py`)
+
+La función `validate_esports_csv(path)` (junto con `validate_csv_filename` y `parse_csv_row`) valida el archivo antes de aceptarlo en almacenamiento temporal o persistirlo en disco y base de datos:
+
+- **Nombre de archivo (`validate_csv_filename`):** exige extensión `.csv` (insensible a mayúsculas), nombre base no vacío y ausencia de separadores de ruta, secuencias `..` o bytes nulos.
+- **Sintaxis y codificación:** lectura en `UTF-8` (con o sin BOM mediante `utf-8-sig`), delimitador `;` y análisis estricto de comillas (`csv.DictReader(..., strict=True)`). Rechaza archivos vacíos, codificaciones no UTF-8, bytes nulos, comillas mal cerradas y uso de `,` como delimitador único.
+- **Cabeceras (`_validate_headers`):** exige exactamente las **24 columnas** oficiales en el orden definido en `CSV_COLUMNS`, sin normalización silenciosa de nombres, sin columnas vacías, sin duplicados, sin columnas faltantes y sin columnas adicionales.
+- **Estructura tabular y datos (`parse_csv_row`):**
+  - Cada fila debe contener exactamente 24 campos (rechaza filas incompletas, filas con columnas extra y filas completamente vacías).
+  - Las celdas vacías dentro de una fila con datos se conservan como `None`.
+  - **Columnas enteras no negativas (`>= 0`):** `team1_map_score`, `team2_map_score`, `team1_total_rounds`, `team2_total_rounds`, `acs`, `kills`, `deaths`, `assists`, `adr`, `first_kills`, `first_deaths`, `plants`, `defuses`.
+  - **Porcentaje decimal en `[0.0, 1.0]` finito:** `hs_percent`.
+  - **Fecha (`match_date`):** formato `%d/%m/%Y %H:%M:%S` (o `%d/%m/%Y %H:%M`).
+- **Mensajes de error:** devuelven descripciones claras en español indicando la línea y columna afectadas cuando corresponde, sin exponer rutas internas ni trazas del servidor.
+
+### 9.2. Flujo de subida y convivencia con UVL
+
+1. **Formulario y Dropzone (`/dataset/upload`):** `DataSetForm` (`app/features/dataset/forms.py`) incorpora `dataset_type` (`uvl` o `esports`, preseleccionable con `?type=esports`) y `csv_files` (`CsvFileForm` en `app/features/esports/forms.py`). `upload_dataset.html` adapta dinámicamente Dropzone (`.csv` y parámetro `dataset_type=esports` para Esports; `.uvl` para UVL).
+2. **Subida temporal (`POST /dataset/file/upload`):** `DataSetService.save_temp_file` selecciona `EsportsService.save_temp_csv` para `esports` o `DataSetService.save_temp_uvl` para `uvl`. En Esports, el archivo se valida en staging antes de moverlo a la carpeta temporal del usuario (`uploads/temp/<user_id>`), evitando guardar archivos inválidos.
+3. **Creación y persistencia (`POST /dataset/upload`):** `DataSetService.upload_dataset` delega los datasets `esports` en `EsportsService.create_from_form`, que revalida los CSV temporales, crea de forma atómica `DSMetaData`, `Author`, `EsportsDataset` (`dataset_type = 'esports'`) y los `Hubfile` con `dataset_id` (`feature_model_id = NULL`), y mueve los CSV a `uploads/user_<id>/dataset_<id>/`. El flujo UVL (`save_temp_uvl`, `create_from_form`, `move_feature_models` y Zenodo) permanece intacto.
+
+### 9.3. Ejecución de pruebas de validación y subida
+
+```bash
+# Pruebas unitarias del validador CSV (sin base de datos)
+pytest app/features/esports/tests/test_unit.py -q
+
+# Pruebas de servicio e integración de Esports y regresión UVL (con MariaDB en ejecución)
+pytest app/features/esports/tests app/features/dataset/tests -m "not e2e and not load" -q
+```

@@ -122,12 +122,27 @@ var currentId = 0;
             upload_error.style.display = 'none';
         }
 
+        function format_upload_error(error_message) {
+            if (typeof error_message === 'string') {
+                return error_message;
+            }
+            if (Array.isArray(error_message)) {
+                return error_message.map(format_upload_error).join('; ');
+            }
+            if (error_message && typeof error_message === 'object') {
+                return Object.entries(error_message)
+                    .map(([field, errs]) => `${field}: ${format_upload_error(errs)}`)
+                    .join(' | ');
+            }
+            return String(error_message);
+        }
+
         function write_upload_error(error_message) {
             let upload_error = document.getElementById("upload_error");
             let alert = document.createElement('p');
             alert.style.margin = '0';
             alert.style.padding = '0';
-            alert.textContent = 'Upload error: ' + error_message;
+            alert.textContent = 'Upload error: ' + format_upload_error(error_message);
             upload_error.appendChild(alert);
             upload_error.style.display = 'block';
         }
@@ -227,6 +242,8 @@ var currentId = 0;
                                 }
                             })
                             .catch(error => {
+                                hide_loading();
+                                write_upload_error('Error de conexión al subir el dataset.');
                                 console.error('Error in POST request:', error);
                             });
                     }
