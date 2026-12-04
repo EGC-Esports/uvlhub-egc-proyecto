@@ -60,30 +60,38 @@ class EsportsSeeder(BaseSeeder):
 
     def _ensure_existing_file(self, dataset: EsportsDataset, working_dir: Path) -> None:
         dest_path = working_dir / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}" / ESPORTS_CSV_FILENAME
-        if not dest_path.is_file():
-            _write_decompressed_csv(ESPORTS_CSV_GZ_PATH, dest_path)
+        created_file = False
+        try:
+            if not dest_path.is_file():
+                _write_decompressed_csv(ESPORTS_CSV_GZ_PATH, dest_path)
+                created_file = True
 
-        checksum, size = calculate_checksum_and_size(dest_path)
-        hubfile = Hubfile.query.filter_by(dataset_id=dataset.id, name=ESPORTS_CSV_FILENAME).first()
-        changed = False
-        if hubfile is None:
-            self.db.session.add(
-                Hubfile(
-                    name=ESPORTS_CSV_FILENAME,
-                    checksum=checksum,
-                    size=size,
-                    dataset_id=dataset.id,
-                    feature_model_id=None,
+            checksum, size = calculate_checksum_and_size(dest_path)
+            hubfile = Hubfile.query.filter_by(dataset_id=dataset.id, name=ESPORTS_CSV_FILENAME).first()
+            changed = False
+            if hubfile is None:
+                self.db.session.add(
+                    Hubfile(
+                        name=ESPORTS_CSV_FILENAME,
+                        checksum=checksum,
+                        size=size,
+                        dataset_id=dataset.id,
+                        feature_model_id=None,
+                    )
                 )
-            )
-            changed = True
-        elif hubfile.checksum != checksum or hubfile.size != size:
-            hubfile.checksum = checksum
-            hubfile.size = size
-            changed = True
+                changed = True
+            elif hubfile.checksum != checksum or hubfile.size != size:
+                hubfile.checksum = checksum
+                hubfile.size = size
+                changed = True
 
-        if changed:
-            self.db.session.commit()
+            if changed:
+                self.db.session.commit()
+        except Exception:
+            self.db.session.rollback()
+            if created_file:
+                dest_path.unlink(missing_ok=True)
+            raise
 
     def _create_initial_dataset(self, user: User, working_dir: Path) -> None:
         dest_folder: Path | None = None
