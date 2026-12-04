@@ -268,3 +268,42 @@ def test_release_notes_for_the_first_release():
     notes = release_notes.render("v0.1.0", release_notes.FORK_POINT, [])
     assert "Primera release del proyecto: cambios desde el fork de UVLHub." in notes
     assert release_notes.FORK_POINT not in notes
+
+
+def test_subject_from_message_returns_empty_when_only_comments_or_blank():
+    assert commit_msg.subject_from_message("") == ""
+    assert commit_msg.subject_from_message("\n# comment line\n   # another comment\n") == ""
+
+
+def test_branch_name_current_branch_and_cli_entry_modes(tmp_path, monkeypatch, capsys):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat(x): init (#1)")
+    _git(tmp_path, "checkout", "-q", "-b", "feat/36-test-branch")
+    monkeypatch.chdir(tmp_path)
+
+    assert branch_name.current_branch() == "feat/36-test-branch"
+    assert branch_name.main([]) == 0
+    assert "Nombre de rama válido: feat/36-test-branch" in capsys.readouterr().out
+
+    _git(tmp_path, "checkout", "-q", "-b", "invalid_branch")
+    assert branch_name.main([]) == 1
+    assert "no sigue la convención" in capsys.readouterr().out
+
+    assert branch_name.main(["fix/36-explicit"]) == 0
+    assert branch_name.main(["bad-explicit"]) == 1
+
+    monkeypatch.setenv("PRE_COMMIT_REMOTE_BRANCH", "refs/heads/fix/36-prepush")
+    assert branch_name.main(["--pre-push"]) == 0
+
+    monkeypatch.setenv("PRE_COMMIT_REMOTE_BRANCH", "refs/heads/main")
+    monkeypatch.delenv("ALLOW_PUSH_TO_MAIN", raising=False)
+    assert branch_name.main(["--pre-push"]) == 1
+
+
+def test_release_notes_commits_between_raises_when_git_log_fails(tmp_path, monkeypatch):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "feat(x): init (#1)")
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(RuntimeError, match="git log falló"):
+        release_notes.commits_between(None, "nonexistent-tag")

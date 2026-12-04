@@ -3,7 +3,6 @@ from enum import Enum
 
 from flask import request
 from sqlalchemy import Enum as SQLAlchemyEnum
-from sqlalchemy.orm import declared_attr
 
 from app import db
 
@@ -66,32 +65,29 @@ class DSMetaData(db.Model):
 
 
 class BaseDataset(db.Model):
-    """Lo común a cualquier dataset del hub, sea cual sea su tipo de fichero.
+    """Entidad común persistente a cualquier dataset del hub (STI sobre data_set).
 
     Los metadatos comunes (título, descripción, autores, DOI, tags y tipo de
     publicación) viven en ``DSMetaData``; las descargas y visitas, en
     ``DSDownloadRecord`` y ``DSViewRecord``.
 
-    Es abstracta: no tiene tabla propia y no cambia el esquema de la base de
-    datos. Ver ``docs/arquitectura/wi-1.1-acoplamiento-uvl-basedataset.md``.
+    Ver ``docs/arquitectura/wi-1.1-acoplamiento-uvl-basedataset.md`` y ``DEC-013``.
     """
 
-    __abstract__ = True
+    __tablename__ = "data_set"
 
     id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    ds_meta_data_id = db.Column(db.Integer, db.ForeignKey("ds_meta_data.id"), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    dataset_type = db.Column(db.String(50), nullable=False, default="uvl", server_default="uvl")
 
-    @declared_attr
-    def user_id(cls):
-        return db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
 
-    @declared_attr
-    def ds_meta_data_id(cls):
-        return db.Column(db.Integer, db.ForeignKey("ds_meta_data.id"), nullable=False)
-
-    @declared_attr
-    def ds_meta_data(cls):
-        return db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
+    __mapper_args__ = {
+        "polymorphic_on": dataset_type,
+        "polymorphic_identity": "base",
+    }
 
     # ── Lo que cada tipo de dataset tiene que aportar ───────────────────
 
@@ -161,8 +157,9 @@ class UVLDataset(BaseDataset):
     los métodos de ficheros recorren los modelos de características.
     """
 
-    # Misma tabla de siempre: el refactor no cambia el esquema.
-    __tablename__ = "data_set"
+    __mapper_args__ = {
+        "polymorphic_identity": "uvl",
+    }
 
     feature_models = db.relationship("FeatureModel", backref="data_set", lazy=True, cascade="all, delete")
 
