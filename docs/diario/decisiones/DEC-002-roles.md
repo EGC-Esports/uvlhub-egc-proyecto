@@ -1,7 +1,7 @@
 # DEC-002: Project Manager y DevOps
 
 - **Fecha:** 2 de noviembre de 2026
-- **Estado:** aceptada (el resto de roles, pendiente)
+- **Estado:** Aceptada
 - **Participantes:** Pedro, David, Raúl y Rocío
 - **Relacionado con:** [acta del 2 de noviembre](../actas/2026-11-02-reunion-fundacional.md)
 

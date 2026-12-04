@@ -1,7 +1,7 @@
 # DEC-010: Login en dos pasos con el 2FA activo
 
 - **Fecha:** 2 de diciembre de 2026
-- **Estado:** aceptada
+- **Estado:** Aceptada
 - **Participantes:** Pedro José Payán Aguilera (@ThePayan)
 - **Relacionado con:** issue #20 (`WI-3.3` / `WI200-3`), issue padre #3 (`Two-factor authentication`), issues #18 y #19 (`WI-3.1` y `WI-3.2`), issues #21 y #22 (`WI-4.1` y `WI-4.2`)
 
