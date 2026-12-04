@@ -1,7 +1,7 @@
 # DEC-008: Almacenamiento en memoria y restricción de extensiones (CSV/UVL) en fakenodo
 
 - **Fecha:** 1 de diciembre de 2026
-- **Estado:** propuesta (pendiente de aprobación del equipo)
+- **Estado:** Aceptada
 - **Participantes:** pendiente de completar en la reunión en la que se apruebe
 - **Relacionado con:** issue #15 (WI-2.2), sub-issue de #2 (WI-fakenodo, issue 177 del repositorio original), y [DEC-006](DEC-006-fakenodo-como-feature.md)
 

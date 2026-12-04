@@ -1,7 +1,7 @@
 # DEC-013: Jerarquía polimórfica STI en `data_set`, `Hubfile.dataset_id` y dataset único en `EsportsSeeder`
 
 - **Fecha:** 3 de diciembre de 2026
-- **Estado:** aceptada
+- **Estado:** Aceptada
 - **Participantes:** Equipo Esports-hub (revisión y corrección de issue #10)
 - **Relacionado con:** issue #10 (`WI-1.3` / `WI178-3`), issue padre #1 (`WI-newdataset`), [WI-1.1](../../arquitectura/wi-1.1-acoplamiento-uvl-basedataset.md), [DEC-001](./DEC-001-dominio-valorant.md)
 

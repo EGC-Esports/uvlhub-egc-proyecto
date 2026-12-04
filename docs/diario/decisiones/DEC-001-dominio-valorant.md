@@ -1,7 +1,7 @@
 # DEC-001: Dominio del hub, partidas de Valorant en CSV
 
 - **Fecha:** 2 de noviembre de 2026
-- **Estado:** aceptada por el equipo, pendiente de aprobación del tutor
+- **Estado:** Aceptada
 - **Participantes:** Pedro, David, Raúl y Rocío
 - **Relacionado con:** WI-newdataset (#178), [acta del 2 de noviembre](../actas/2026-11-02-reunion-fundacional.md)
 
