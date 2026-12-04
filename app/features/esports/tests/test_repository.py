@@ -32,6 +32,7 @@ from app.features.esports.seeders import (
     ESPORTS_CSV_GZ_PATH,
     ESPORTS_SAMPLE_DOI,
     EsportsSeeder,
+    _write_decompressed_csv,
 )
 from app.features.hubfile.models import Hubfile
 from app.features.hubfile.repositories import HubfileRepository
@@ -270,3 +271,44 @@ def test_uvl_and_esports_seeders_run_together_without_regression(test_app, clean
         assert EsportsDataset.query.count() == 1
         assert BaseDataset.query.count() == 5
         assert Hubfile.query.count() == 13
+
+
+def test_esports_seeder_updates_stale_hubfile_checksum_and_size(test_app, clean_database, tmp_path, monkeypatch):
+    gz_path = _sample_gz(tmp_path)
+    monkeypatch.setattr("app.features.esports.seeders.ESPORTS_CSV_GZ_PATH", gz_path)
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+
+    with test_app.app_context():
+        user = UserRepository().create(email="user1@example.com", password="secret")
+        EsportsSeeder().run()
+
+        dataset = EsportsDataset.query.one()
+        hubfile = Hubfile.query.filter_by(dataset_id=dataset.id).one()
+        real_checksum = hubfile.checksum
+        real_size = hubfile.size
+
+        hubfile.checksum = "stale-checksum"
+        hubfile.size = 1
+        db.session.commit()
+
+        EsportsSeeder().run()
+
+        refreshed = Hubfile.query.filter_by(dataset_id=dataset.id).one()
+        assert EsportsDataset.query.count() == 1
+        assert Hubfile.query.filter_by(dataset_id=dataset.id).count() == 1
+        assert refreshed.checksum == real_checksum
+        assert refreshed.size == real_size
+        assert (tmp_path / "uploads" / f"user_{user.id}" / f"dataset_{dataset.id}" / ESPORTS_CSV_FILENAME).is_file()
+
+
+def test_write_decompressed_csv_cleans_up_temp_file_on_corrupt_gzip(tmp_path):
+    bad_gz = tmp_path / "corrupt.csv.gz"
+    bad_gz.write_bytes(b"not-a-valid-gzip-payload")
+    dest_dir = tmp_path / "out"
+    dest_path = dest_dir / "dataset.csv"
+
+    with pytest.raises(OSError):
+        _write_decompressed_csv(bad_gz, dest_path)
+
+    assert not dest_path.exists()
+    assert list(dest_dir.iterdir()) == []
