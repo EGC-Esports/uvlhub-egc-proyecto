@@ -1,4 +1,4 @@
-# DEC-013: Publicación, DOI y versionado en fakenodo con el flujo de Zenodo
+# DEC-014: Publicación, DOI y versionado en fakenodo con el flujo de Zenodo
 
 - **Fecha:** 4 de diciembre de 2026
 - **Estado:** Aceptada
