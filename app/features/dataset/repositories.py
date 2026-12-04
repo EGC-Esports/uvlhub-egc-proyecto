@@ -6,7 +6,15 @@ from flask_login import current_user
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import desc, func
 
-from app.features.dataset.models import Author, DataSet, DOIMapping, DSDownloadRecord, DSMetaData, DSViewRecord
+from app.features.dataset.models import (
+    Author,
+    BaseDataset,
+    DOIMapping,
+    DSDownloadRecord,
+    DSMetaData,
+    DSViewRecord,
+    UVLDataset,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,15 +58,15 @@ def _get_ranked_datasets_in_range(
     total_col = func.count(record_model.id).label("total")
     query = (
         session.query(
-            DataSet.id.label("dataset_id"),
+            BaseDataset.id.label("dataset_id"),
             DSMetaData.title.label("title"),
             main_author_subq.label("main_author"),
             total_col,
             DSMetaData.dataset_doi.label("dataset_doi"),
         )
         .select_from(record_model)
-        .join(DataSet, record_model.dataset_id == DataSet.id)
-        .join(DSMetaData, DataSet.ds_meta_data_id == DSMetaData.id)
+        .join(BaseDataset, record_model.dataset_id == BaseDataset.id)
+        .join(DSMetaData, BaseDataset.ds_meta_data_id == DSMetaData.id)
         .filter(date_column >= start_utc, date_column <= end_utc)
     )
 
@@ -66,12 +74,12 @@ def _get_ranked_datasets_in_range(
         query = query.filter(DSMetaData.dataset_doi.isnot(None))
 
     query = query.group_by(
-        DataSet.id,
+        BaseDataset.id,
         DSMetaData.id,
         DSMetaData.title,
         DSMetaData.dataset_doi,
-        DataSet.created_at,
-    ).order_by(desc(total_col), desc(DataSet.created_at), DataSet.id.asc())
+        BaseDataset.created_at,
+    ).order_by(desc(total_col), desc(BaseDataset.created_at), BaseDataset.id.asc())
 
     if limit is not None:
         query = query.limit(limit)
@@ -148,14 +156,14 @@ class DSViewRecordRepository(BaseRepository):
     def total_dataset_views(self) -> int:
         return self.model.query.count()
 
-    def the_record_exists(self, dataset: DataSet, user_cookie: str):
+    def the_record_exists(self, dataset: BaseDataset, user_cookie: str):
         return self.model.query.filter_by(
             user_id=current_user.id if current_user.is_authenticated else None,
             dataset_id=dataset.id,
             view_cookie=user_cookie,
         ).first()
 
-    def create_new_record(self, dataset: DataSet, user_cookie: str) -> DSViewRecord:
+    def create_new_record(self, dataset: BaseDataset, user_cookie: str) -> DSViewRecord:
         return self.create(
             user_id=current_user.id if current_user.is_authenticated else None,
             dataset_id=dataset.id,
@@ -184,28 +192,42 @@ class DSViewRecordRepository(BaseRepository):
 
 class DataSetRepository(BaseRepository):
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataset)
 
-    def get_synchronized(self, current_user_id: int) -> DataSet:
+    def create(self, commit: bool = True, **kwargs) -> UVLDataset:
+        """Mantiene la creación por defecto de UVLDataset para el flujo UVL existente."""
+        instance = UVLDataset(**kwargs)
+        self.session.add(instance)
+        if commit:
+            self.session.commit()
+        else:
+            self.session.flush()
+        return instance
+
+    def get_synchronized(self, current_user_id: int) -> list[BaseDataset]:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DSMetaData.dataset_doi.isnot(None))
+            .filter(BaseDataset.user_id == current_user_id, DSMetaData.dataset_doi.isnot(None))
             .order_by(self.model.created_at.desc())
             .all()
         )
 
-    def get_unsynchronized(self, current_user_id: int) -> DataSet:
+    def get_unsynchronized(self, current_user_id: int) -> list[BaseDataset]:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DSMetaData.dataset_doi.is_(None))
+            .filter(BaseDataset.user_id == current_user_id, DSMetaData.dataset_doi.is_(None))
             .order_by(self.model.created_at.desc())
             .all()
         )
 
-    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> DataSet:
+    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> Optional[BaseDataset]:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DataSet.id == dataset_id, DSMetaData.dataset_doi.is_(None))
+            .filter(
+                BaseDataset.user_id == current_user_id,
+                BaseDataset.id == dataset_id,
+                DSMetaData.dataset_doi.is_(None),
+            )
             .first()
         )
 
@@ -217,13 +239,13 @@ class DataSetRepository(BaseRepository):
 
     def paginate_for_user(self, user_id: int, page: int, per_page: int):
         return (
-            self.model.query.filter(DataSet.user_id == user_id)
-            .order_by(DataSet.created_at.desc())
+            self.model.query.filter(BaseDataset.user_id == user_id)
+            .order_by(BaseDataset.created_at.desc())
             .paginate(page=page, per_page=per_page, error_out=False)
         )
 
     def count_for_user(self, user_id: int) -> int:
-        return self.model.query.filter(DataSet.user_id == user_id).count()
+        return self.model.query.filter(BaseDataset.user_id == user_id).count()
 
     def latest_synchronized(self):
         return (
@@ -234,10 +256,10 @@ class DataSetRepository(BaseRepository):
             .all()
         )
 
-    def get_synchronized_excluding(self, exclude_dataset_id: int) -> list[DataSet]:
+    def get_synchronized_excluding(self, exclude_dataset_id: int) -> list[BaseDataset]:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.id != exclude_dataset_id, DSMetaData.dataset_doi.isnot(None))
+            .filter(BaseDataset.id != exclude_dataset_id, DSMetaData.dataset_doi.isnot(None))
             .order_by(self.model.created_at.desc(), self.model.id.desc())
             .all()
         )

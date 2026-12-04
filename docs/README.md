@@ -23,7 +23,7 @@ Guía central de trabajo, normativa de configuración, entorno de desarrollo, da
 | --- | --- |
 | [`docs/README.md`](README.md) | Guía principal del repositorio y normativa de trabajo del equipo |
 | [`docs/devcontainer.md`](devcontainer.md) | Configuración, arranque y uso diario del entorno de desarrollo en Dev Container |
-| [`docs/dataset-valorant.md`](dataset-valorant.md) | Origen, esquema de 25 columnas y generación del dataset CSV de Valorant |
+| [`docs/dataset-valorant.md`](dataset-valorant.md) | Origen, esquema de 24 columnas, generación y carga inicial del dataset CSV de Valorant |
 | `docs/arquitectura/` | Decisiones de arquitectura y algoritmos: [acoplamiento UVL / BaseDataset (`WI-1.1`)](arquitectura/wi-1.1-acoplamiento-uvl-basedataset.md), [justificación técnica de FakeNode y enlaces dinámicos (`WI-2.4`)](arquitectura/wi-2-fakenodo-justificacion-y-enlaces.md) y [recomendaciones de datasets y fórmula (`WI-5.1` / `WI-5.2`)](arquitectura/wi-5.1-algoritmo-recomendaciones.md) |
 | [`docs/diario/`](diario/README.md) | Diario del equipo: índice en `README.md`, actas en `actas/` (`AAAA-MM-DD-tema.md` y `acta-fundacional.md`) y decisiones en `decisiones/` (`DEC-XXX-titulo.md`) |
 | [`docs/plantillas/`](plantillas/) | Plantillas reutilizables ([`acta.md`](plantillas/acta.md), [`decision.md`](plantillas/decision.md) e [`issue.md`](plantillas/issue.md)) para nuevas entradas del diario e issues |
@@ -187,7 +187,7 @@ pre-commit run unit-tests --hook-stage manual
 
 - **`commit-msg` (`commit-msg-format`):** ejecuta `python scripts/ci/check_commit_msg.py` para validar Conventional Commits en español y la referencia `(#N)`.
 - **`pre-commit`:**
-  - Higiene: `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-toml`, `check-added-large-files` (`--maxkb=1024`), `check-merge-conflict`, `detect-private-key`.
+  - Higiene: `trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-toml`, `check-added-large-files` (`--maxkb=1024`; excluye el CSV comprimido requerido por `EsportsSeeder`), `check-merge-conflict`, `detect-private-key`.
   - Seguridad: `forbid-env-files` bloquea ficheros `.env` reales (permitiendo `.env.*.example` y `.env.selenium`).
   - Lint y formato sobre `app/`, `rosemary/`, `scripts/` y `tests/`: `flake8` (`7.5.0` + `flake8-pyproject==1.2.4`), `black` (`26.10.1`) e `isort` (`9.0.2`), sincronizados con `requirements-lint.in` y `pyproject.toml`.
 - **`pre-push` (`branch-name`):** ejecuta `python scripts/ci/check_branch_name.py --pre-push` para validar el nombre de la rama y bloquear `push` directo a `main` (salvo `ALLOW_PUSH_TO_MAIN=1` usado por DevOps en releases).

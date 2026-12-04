@@ -93,24 +93,26 @@ def test_files_and_sizes_are_aggregated_across_feature_models():
     assert len(DataSet.files(dataset)) == 3
 
 
-def test_base_dataset_is_abstract_and_has_no_table():
-    assert BaseDataset.__dict__.get("__abstract__") is True
-    assert not hasattr(BaseDataset, "__table__")
+def test_base_dataset_uses_data_set_table_for_polymorphic_sti():
+    assert BaseDataset.__table__.name == "data_set"
+    assert "dataset_type" in {column.name for column in BaseDataset.__table__.columns}
+    assert BaseDataset.__mapper__.polymorphic_on.name == "dataset_type"
 
 
-def test_uvl_dataset_inherits_base_dataset_and_keeps_the_data_set_table():
+def test_uvl_dataset_inherits_base_dataset_and_shares_the_data_set_table():
     assert issubclass(UVLDataset, BaseDataset)
     assert UVLDataset.__table__.name == "data_set"
+    assert UVLDataset.__mapper_args__["polymorphic_identity"] == "uvl"
 
 
 def test_dataset_alias_points_at_uvl_dataset():
     assert DataSet is UVLDataset
 
 
-def test_uvl_dataset_table_keeps_the_original_columns():
+def test_uvl_dataset_table_keeps_the_original_columns_plus_discriminator():
     columns = {column.name for column in UVLDataset.__table__.columns}
 
-    assert columns == {"id", "user_id", "ds_meta_data_id", "created_at"}
+    assert columns == {"id", "user_id", "ds_meta_data_id", "created_at", "dataset_type"}
 
 
 def test_base_dataset_files_must_be_implemented_by_each_dataset_type():
