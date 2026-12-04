@@ -48,6 +48,17 @@ class User(db.Model, UserMixin):
     two_factor_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
 
     data_sets = db.relationship("BaseDataset", backref="user", lazy=True)
+    cart_datasets = db.relationship(
+        "BaseDataset",
+        secondary="shopping_cart",
+        back_populates="cart_users",
+        viewonly=True,
+    )
+    shopping_cart_items = db.relationship(
+        "CarroCompra",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
     profile = db.relationship("UserProfile", backref="user", uselist=False)
     recovery_codes = db.relationship(
         "RecoveryCode",

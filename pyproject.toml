@@ -9,6 +9,7 @@ requires-python = ">=3.13"
 features = [
     "auth",
     "dataset",
+    "cart",
     "esports",
     "explore",
     "featuremodel",

@@ -83,6 +83,17 @@ class BaseDataset(db.Model):
     dataset_type = db.Column(db.String(50), nullable=False, default="uvl", server_default="uvl")
 
     ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
+    cart_users = db.relationship(
+        "User",
+        secondary="shopping_cart",
+        back_populates="cart_datasets",
+        viewonly=True,
+    )
+    shopping_cart_items = db.relationship(
+        "CarroCompra",
+        back_populates="dataset",
+        cascade="all, delete-orphan",
+    )
 
     __mapper_args__ = {
         "polymorphic_on": dataset_type,
