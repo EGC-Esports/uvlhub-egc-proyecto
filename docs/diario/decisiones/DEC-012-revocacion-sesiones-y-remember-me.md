@@ -1,7 +1,7 @@
 # DEC-012: Revocación inmediata de sesiones e invalidación de la cookie "remember me"
 
 - **Fecha:** 3 de diciembre de 2026
-- **Estado:** propuesta (pendiente de aprobación del equipo)
+- **Estado:** Aceptada
 - **Participantes:** Raúl Jiménez (@RaulJimPer)
 - **Relacionado con:** issue #22 (`WI-4.2` / `WI202-2`), issue padre #4 (`Active session management`), [DEC-010](DEC-010-login-con-segundo-factor.md), [DEC-011](DEC-011-sesiones-en-servidor.md)
 

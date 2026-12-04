@@ -1,7 +1,7 @@
 # DEC-004: Gestión de tareas, pruebas y CI/CD
 
 - **Fecha:** 2 de noviembre de 2026
-- **Estado:** aceptada
+- **Estado:** Aceptada
 - **Participantes:** Pedro, David, Raúl y Rocío
 - **Relacionado con:** [acta del 2 de noviembre](../actas/2026-11-02-reunion-fundacional.md)
 
