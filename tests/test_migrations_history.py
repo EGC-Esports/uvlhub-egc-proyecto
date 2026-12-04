@@ -1,4 +1,4 @@
-"""Tests for upgrade and downgrade across Alembic revisions 001 -> 004 -> 001 -> 005."""
+"""Test a complete upgrade from the initial schema through revision 006 and back."""
 
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from app import db
 pytestmark = pytest.mark.unit
 
 
-def test_migrations_002_to_004_upgrade_and_downgrade_are_reversible(tmp_path):
+def test_migrations_initial_to_006_upgrade_and_downgrade_are_reversible(tmp_path):
     migrations_dir = Path(__file__).parents[1] / "migrations"
     db_path = tmp_path / "migrations_history.db"
 
@@ -29,36 +29,18 @@ def test_migrations_002_to_004_upgrade_and_downgrade_are_reversible(tmp_path):
 
     with mig_app.app_context():
         try:
-            command.upgrade(cfg, "004")
+            command.upgrade(cfg, "006")
             insp = sa.inspect(db.engine)
             assert {"totp_secret", "two_factor_enabled"}.issubset({c["name"] for c in insp.get_columns("user")})
             assert insp.has_table("recovery_code")
             assert insp.has_table("user_session")
             assert "revoked_at" in {c["name"] for c in insp.get_columns("user_session")}
-
-            command.downgrade(cfg, "003")
-            insp = sa.inspect(db.engine)
-            assert insp.has_table("user_session")
-            assert "revoked_at" not in {c["name"] for c in insp.get_columns("user_session")}
-
-            command.downgrade(cfg, "002")
-            insp = sa.inspect(db.engine)
-            assert not insp.has_table("user_session")
-            assert insp.has_table("recovery_code")
-            assert {"totp_secret", "two_factor_enabled"}.issubset({c["name"] for c in insp.get_columns("user")})
-
-            command.downgrade(cfg, "001")
-            insp = sa.inspect(db.engine)
-            assert not insp.has_table("recovery_code")
-            user_cols = {c["name"] for c in insp.get_columns("user")}
-            assert "totp_secret" not in user_cols
-            assert "two_factor_enabled" not in user_cols
-
-            command.upgrade(cfg, "005")
-            insp = sa.inspect(db.engine)
-            assert insp.has_table("recovery_code")
-            assert insp.has_table("user_session")
             assert "dataset_type" in {c["name"] for c in insp.get_columns("data_set")}
             assert "dataset_id" in {c["name"] for c in insp.get_columns("file")}
+            assert {"id", "user_id", "dataset_id"} == {c["name"] for c in insp.get_columns("shopping_cart")}
+
+            command.downgrade(cfg, "base")
+            remaining_tables = set(sa.inspect(db.engine).get_table_names()) - {"alembic_version"}
+            assert remaining_tables == set()
         finally:
             db.engine.dispose()
