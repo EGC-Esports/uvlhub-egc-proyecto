@@ -5,8 +5,17 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from flask import Flask
+from flask_migrate import Migrate
+
+from app import db
+
+pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
@@ -123,6 +132,13 @@ def test_upgrade_004_preserves_uvl_and_supports_esports_files(db_at_003):
                     "VALUES (14, 'orphan.csv', 'xyz', 10, NULL, NULL)"
                 )
             )
+        with pytest.raises(sa.exc.IntegrityError):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO file (id, name, checksum, size, feature_model_id, dataset_id) "
+                    "VALUES (15, 'dual.csv', 'xyz', 10, 8, 12)"
+                )
+            )
 
 
 def test_downgrade_004_to_003_succeeds_without_data_loss_when_only_uvl_exists(db_at_003):
@@ -168,3 +184,80 @@ def test_downgrade_004_refuses_to_delete_esports_data(db_at_003):
     with db_at_003.connect() as conn:
         assert conn.scalar(sa.text("SELECT COUNT(*) FROM data_set WHERE id = 12")) == 1
         assert conn.scalar(sa.text("SELECT COUNT(*) FROM file WHERE id = 13")) == 1
+
+
+def test_migration_004_clean_db_upgrade_downgrade_and_metadata_match(tmp_path):
+    migrations_dir = Path(__file__).parents[1] / "migrations"
+    db_path = tmp_path / "clean_migrations.db"
+
+    mig_app = Flask(__name__)
+    mig_app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
+    mig_app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+    db.init_app(mig_app)
+    Migrate(mig_app, db)
+
+    cfg = Config(str(migrations_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(migrations_dir))
+
+    with mig_app.app_context():
+        try:
+            command.upgrade(cfg, "004")
+
+            with db.engine.connect() as conn:
+                mc = MigrationContext.configure(conn)
+                diffs = compare_metadata(mc, db.metadata)
+            table_diffs = [
+                diff
+                for diff in diffs
+                if any(
+                    f"'{tbl}'" in repr(diff) or f'"{tbl}"' in repr(diff)
+                    for tbl in ("data_set", "file", "feature_model")
+                )
+            ]
+            assert table_diffs == []
+
+            command.downgrade(cfg, "003")
+            insp = sa.inspect(db.engine)
+            assert "dataset_type" not in {c["name"] for c in insp.get_columns("data_set")}
+            assert "dataset_id" not in {c["name"] for c in insp.get_columns("file")}
+            assert {c["name"]: c for c in insp.get_columns("file")}["feature_model_id"]["nullable"] is False
+
+            command.upgrade(cfg, "004")
+            insp_up = sa.inspect(db.engine)
+            assert "dataset_type" in {c["name"] for c in insp_up.get_columns("data_set")}
+            assert "dataset_id" in {c["name"] for c in insp_up.get_columns("file")}
+        finally:
+            db.engine.dispose()
+
+
+def test_migration_004_offline_sql_generation_for_mariadb(capsys):
+    migrations_dir = Path(__file__).parents[1] / "migrations"
+
+    mig_app = Flask(__name__)
+    mig_app.config["SQLALCHEMY_DATABASE_URI"] = "mariadb+pymysql://u:p@localhost:3306/d"
+    mig_app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+    db.init_app(mig_app)
+    Migrate(mig_app, db)
+
+    cfg = Config(str(migrations_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(migrations_dir))
+
+    with mig_app.app_context():
+        capsys.readouterr()
+        command.upgrade(cfg, "003:004", sql=True)
+        upgrade_sql = capsys.readouterr().out
+
+        assert "ALTER TABLE data_set ADD COLUMN dataset_type VARCHAR(50) NOT NULL DEFAULT 'uvl'" in upgrade_sql
+        assert "ALTER TABLE file MODIFY feature_model_id INTEGER NULL" in upgrade_sql
+        assert "ALTER TABLE file ADD COLUMN dataset_id INTEGER" in upgrade_sql
+        assert "ADD CONSTRAINT fk_file_dataset_id FOREIGN KEY(dataset_id) REFERENCES data_set (id)" in upgrade_sql
+        assert "ADD CONSTRAINT ck_file_single_owner CHECK" in upgrade_sql
+
+        command.downgrade(cfg, "004:003", sql=True)
+        downgrade_sql = capsys.readouterr().out
+
+        assert "DROP CONSTRAINT ck_file_single_owner" in downgrade_sql
+        assert "DROP FOREIGN KEY fk_file_dataset_id" in downgrade_sql
+        assert "DROP COLUMN dataset_id" in downgrade_sql
+        assert "ALTER TABLE file MODIFY feature_model_id INTEGER NOT NULL" in downgrade_sql
+        assert "ALTER TABLE data_set DROP COLUMN dataset_type" in downgrade_sql

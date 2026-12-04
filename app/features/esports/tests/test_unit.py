@@ -10,7 +10,8 @@ import pytest
 from app.features.dataset.models import BaseDataset
 from app.features.esports.models import CSV_COLUMNS, CSV_DELIMITER, Esports, EsportsDataset
 from app.features.esports.validators import parse_csv_row, validate_esports_csv
-from app.features.hubfile.models import Hubfile
+from app.features.hubfile.models import Hubfile, _validate_hubfile_single_owner
+from app.features.hubfile.services import HubfileService
 
 pytestmark = pytest.mark.unit
 
@@ -153,3 +154,26 @@ def test_validate_esports_csv_rejects_invalid_files(tmp_path):
     bad_date = _write_csv(tmp_path / "bad_date.csv", CSV_COLUMNS, [[bad_date_row[c] for c in CSV_COLUMNS]])
     with pytest.raises(ValueError, match="Fila inválida"):
         validate_esports_csv(bad_date)
+
+
+def test_validate_hubfile_single_owner_enforces_exact_owner():
+    _validate_hubfile_single_owner(None, None, Hubfile(name="u.uvl", checksum="a", size=1, feature_model_id=10))
+    _validate_hubfile_single_owner(None, None, Hubfile(name="e.csv", checksum="b", size=2, dataset_id=20))
+
+    with pytest.raises(ValueError, match="either a feature_model or a dataset"):
+        _validate_hubfile_single_owner(None, None, Hubfile(name="orphan.csv", checksum="c", size=3))
+
+    with pytest.raises(ValueError, match="either a feature_model or a dataset"):
+        _validate_hubfile_single_owner(
+            None, None, Hubfile(name="dual.csv", checksum="d", size=4, feature_model_id=10, dataset_id=20)
+        )
+
+
+def test_hubfile_service_read_text_reads_utf8_csv(tmp_path, monkeypatch):
+    csv_file = tmp_path / "matches.csv"
+    csv_file.write_text("player_name;agent\nPeña;Jett\n", encoding="utf-8")
+
+    hubfile = Hubfile(name="matches.csv", checksum="abc", size=csv_file.stat().st_size, dataset_id=1)
+    monkeypatch.setattr(HubfileService, "get_path_by_hubfile", lambda self, hf: str(csv_file))
+
+    assert HubfileService().read_text(hubfile) == "player_name;agent\nPeña;Jett\n"
