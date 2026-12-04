@@ -179,15 +179,60 @@ class DataSetService(BaseService):
             "filename": filename,
         }
 
+    def save_temp_file(self, file, current_user, dataset_type: str = "uvl") -> dict:
+        """Select the temporary file handler matching ``dataset_type``."""
+        normalized_type = (dataset_type or "uvl").strip().lower()
+        if normalized_type == "esports":
+            from app.features.esports.services import EsportsService
+
+            return EsportsService().save_temp_csv(file, current_user)
+        if normalized_type == "uvl":
+            return self.save_temp_uvl(file, current_user)
+        return {"status": "error", "code": 400, "message": f"Tipo de dataset no soportado: {dataset_type}"}
+
     def delete_temp_file(self, filename: str, current_user) -> dict:
-        """Remove a previously-uploaded UVL from the user's temp folder."""
+        """Remove a previously-uploaded temp file from the user's temp folder."""
         if not filename:
             return {"status": "error", "code": 400, "error": "Error: filename missing"}
-        target = os.path.join(current_user.temp_folder(), filename)
+        if (
+            not isinstance(filename, str)
+            or os.path.basename(filename) != filename
+            or ".." in filename
+            or "\x00" in filename
+        ):
+            return {"status": "error", "code": 400, "error": "Error: invalid filename"}
+        temp_folder = os.path.abspath(current_user.temp_folder())
+        target = os.path.abspath(os.path.join(temp_folder, filename))
+        if not target.startswith(temp_folder + os.sep):
+            return {"status": "error", "code": 400, "error": "Error: invalid filename"}
         if not os.path.exists(target):
             return {"status": "error", "code": 404, "error": "Error: File not found"}
         os.remove(target)
         return {"status": "ok", "code": 200, "message": "File deleted successfully"}
+
+    def _upload_esports_dataset(self, form, current_user) -> dict:
+        """Persist an Esports CSV dataset locally without running UVL/Zenodo steps."""
+        from app.features.esports.services import EsportsService
+
+        try:
+            dataset = EsportsService().create_from_form(form=form, current_user=current_user)
+            logger.info("Created esports dataset: %s", dataset)
+        except ValueError as exc:
+            return {"status": "error", "code": 400, "message": str(exc)}
+        except Exception as exc:
+            logger.exception("Exception while creating esports dataset locally: %s", exc)
+            return {"status": "error", "code": 400, "message": "No se pudo crear el dataset Esports."}
+
+        temp_path = current_user.temp_folder()
+        if os.path.isdir(temp_path):
+            shutil.rmtree(temp_path)
+
+        return {
+            "status": "ok",
+            "code": 200,
+            "message": "Dataset Esports subido correctamente.",
+            "dataset_id": dataset.id,
+        }
 
     def upload_dataset(self, form, current_user) -> dict:
         """End-to-end dataset upload: persist locally, push to Zenodo, clean up.
@@ -197,6 +242,12 @@ class DataSetService(BaseService):
         translate that into a JSON response — none of this orchestration
         belongs in a request handler.
         """
+        dataset_type = form.get_dataset_type() if hasattr(form, "get_dataset_type") else "uvl"
+        if dataset_type == "esports":
+            return self._upload_esports_dataset(form=form, current_user=current_user)
+        if dataset_type != "uvl":
+            return {"status": "error", "code": 400, "message": f"Tipo de dataset no soportado: {dataset_type}"}
+
         # ── Persist locally ─────────────────────────────────────────────
         try:
             dataset = self.create_from_form(form=form, current_user=current_user)

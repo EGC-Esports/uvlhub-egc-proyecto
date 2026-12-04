@@ -37,7 +37,9 @@ zenodo_service = ZenodoService()
 @dataset_bp.route("/dataset/upload", methods=["GET"])
 @login_required
 def create_dataset():
-    return render_template("dataset/upload_dataset.html", form=DataSetForm())
+    requested_type = (request.args.get("type") or "uvl").strip().lower()
+    initial_type = requested_type if requested_type in ("uvl", "esports") else "uvl"
+    return render_template("dataset/upload_dataset.html", form=DataSetForm(dataset_type=initial_type))
 
 
 @dataset_bp.route("/dataset/upload", methods=["POST"])
@@ -48,7 +50,10 @@ def upload_dataset():
         return jsonify({"message": form.errors}), 400
 
     result = dataset_service.upload_dataset(form=form, current_user=current_user)
-    return jsonify({"message": result["message"]}), result["code"]
+    payload = {"message": result["message"]}
+    if "dataset_id" in result:
+        payload["dataset_id"] = result["dataset_id"]
+    return jsonify(payload), result["code"]
 
 
 @dataset_bp.route("/dataset/list", methods=["GET", "POST"])
@@ -64,10 +69,12 @@ def list_dataset():
 @dataset_bp.route("/dataset/file/upload", methods=["POST"])
 @login_required
 def upload():
-    result = dataset_service.save_temp_uvl(request.files.get("file"), current_user)
+    dataset_type = request.form.get("dataset_type") or request.args.get("dataset_type") or "uvl"
+    result = dataset_service.save_temp_file(request.files.get("file"), current_user, dataset_type=dataset_type)
     payload = {"message": result["message"]}
-    if "filename" in result:
-        payload["filename"] = result["filename"]
+    for key in ("filename", "rows"):
+        if key in result:
+            payload[key] = result[key]
     return jsonify(payload), result["code"]
 
 
