@@ -81,6 +81,10 @@ jobs:
       # La rama se indica a mano: sin ella, el escáner la deduce de GITHUB_REF, que
       # en un workflow_run es la rama por defecto del repositorio (trunk), y el
       # resultado acabaría en una rama de SonarCloud que no se puede ver.
+      # Se pasan explícitamente sources/tests/inclusions/exclusions por CLI (máxima
+      # prioridad) para evitar que la autodetección de pyproject.toml clasifique
+      # app/features/** como tests (UTS) por testpaths, y -Dsonar.qualitygate.wait=true
+      # para que el workflow falle si el Quality Gate de SonarCloud no pasa.
       - name: Analizar con SonarCloud
         if: ${{ steps.token.outputs.present == 'true' }}
         uses: SonarSource/sonarqube-scan-action@2f77a1ec69fb1d595b06f35ab27e97605bdef703 # v5
@@ -90,3 +94,8 @@ jobs:
           args: >
             -Dsonar.branch.name=${{ env.SONAR_MAIN_BRANCH }}
             -Dsonar.scm.revision=${{ github.event.workflow_run.head_sha }}
+            -Dsonar.sources=app,rosemary/src,scripts,migrations
+            -Dsonar.tests=app,tests
+            -Dsonar.test.inclusions=app/features/*/tests/**,tests/**
+            -Dsonar.exclusions=app/features/*/tests/**,app/static/js/app.js,app/static/css/app.css,app/static/css/dropzone.css,**/*.map
+            -Dsonar.qualitygate.wait=true
