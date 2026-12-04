@@ -1,4 +1,4 @@
-"""Tests for the 004 STI & Hubfile.dataset_id migration (upgrade and non-destructive downgrade)."""
+"""Tests for the 005 STI & Hubfile.dataset_id migration (upgrade and non-destructive downgrade)."""
 
 import importlib.util
 from pathlib import Path
@@ -19,11 +19,16 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def db_at_003():
+def db_at_004():
     engine = sa.create_engine("sqlite://")
     metadata = sa.MetaData()
     sa.Table("user", metadata, sa.Column("id", sa.Integer, primary_key=True))
-    sa.Table("user_session", metadata, sa.Column("id", sa.Integer, primary_key=True))
+    sa.Table(
+        "user_session",
+        metadata,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("revoked_at", sa.DateTime, nullable=True),
+    )
     sa.Table("ds_meta_data", metadata, sa.Column("id", sa.Integer, primary_key=True))
     sa.Table(
         "data_set",
@@ -64,7 +69,7 @@ def db_at_003():
 
     with engine.begin() as conn:
         conn.execute(sa.text('INSERT INTO "user" (id) VALUES (1)'))
-        conn.execute(sa.text("INSERT INTO user_session (id) VALUES (50)"))
+        conn.execute(sa.text("INSERT INTO user_session (id, revoked_at) VALUES (50, '2026-01-01 12:00:00')"))
         conn.execute(sa.text("INSERT INTO ds_meta_data (id) VALUES (1), (2)"))
         conn.execute(
             sa.text(
@@ -74,9 +79,7 @@ def db_at_003():
         )
         conn.execute(sa.text("INSERT INTO feature_model (id, data_set_id) VALUES (8, 7)"))
         conn.execute(
-            sa.text(
-                "INSERT INTO file (id, name, checksum, size, feature_model_id) " "VALUES (9, 'f1.uvl', 'abc', 100, 8)"
-            )
+            sa.text("INSERT INTO file (id, name, checksum, size, feature_model_id) VALUES (9, 'f1.uvl', 'abc', 100, 8)")
         )
         conn.execute(sa.text("INSERT INTO ds_download_record (id, dataset_id) VALUES (10, 7)"))
         conn.execute(sa.text("INSERT INTO ds_view_record (id, dataset_id) VALUES (11, 7)"))
@@ -84,9 +87,9 @@ def db_at_003():
     engine.dispose()
 
 
-def _migration_004():
-    path = Path(__file__).parents[1] / "migrations" / "versions" / "004.py"
-    spec = importlib.util.spec_from_file_location("migration_004", path)
+def _migration_005():
+    path = Path(__file__).parents[1] / "migrations" / "versions" / "005.py"
+    spec = importlib.util.spec_from_file_location("migration_005", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -98,21 +101,24 @@ def _run_op(conn, op_fn):
         op_fn()
 
 
-def test_upgrade_004_preserves_uvl_and_supports_esports_files(db_at_003):
-    mig = _migration_004()
-    with db_at_003.begin() as conn:
+def test_upgrade_005_preserves_uvl_and_supports_esports_files(db_at_004):
+    mig = _migration_005()
+    with db_at_004.begin() as conn:
         _run_op(conn, mig.upgrade)
 
-    insp = sa.inspect(db_at_003)
+    insp = sa.inspect(db_at_004)
     ds_cols = {c["name"]: c for c in insp.get_columns("data_set")}
     file_cols = {c["name"]: c for c in insp.get_columns("file")}
+    session_cols = {c["name"]: c for c in insp.get_columns("user_session")}
     assert "dataset_type" in ds_cols
     assert "dataset_id" in file_cols
+    assert "revoked_at" in session_cols
     assert file_cols["feature_model_id"]["nullable"] is True
     assert any(fk["referred_table"] == "data_set" for fk in insp.get_foreign_keys("file"))
 
-    with db_at_003.begin() as conn:
+    with db_at_004.begin() as conn:
         assert conn.scalar(sa.text("SELECT dataset_type FROM data_set WHERE id = 7")) == "uvl"
+        assert conn.scalar(sa.text("SELECT revoked_at FROM user_session WHERE id = 50")) is not None
         conn.execute(
             sa.text(
                 "INSERT INTO data_set (id, user_id, ds_meta_data_id, created_at, dataset_type) "
@@ -141,28 +147,30 @@ def test_upgrade_004_preserves_uvl_and_supports_esports_files(db_at_003):
             )
 
 
-def test_downgrade_004_to_003_succeeds_without_data_loss_when_only_uvl_exists(db_at_003):
-    mig = _migration_004()
-    with db_at_003.begin() as conn:
+def test_downgrade_005_to_004_succeeds_without_data_loss_when_only_uvl_exists(db_at_004):
+    mig = _migration_005()
+    with db_at_004.begin() as conn:
         _run_op(conn, mig.upgrade)
         _run_op(conn, mig.downgrade)
 
-    insp = sa.inspect(db_at_003)
+    insp = sa.inspect(db_at_004)
     assert "dataset_type" not in {c["name"] for c in insp.get_columns("data_set")}
     assert "dataset_id" not in {c["name"] for c in insp.get_columns("file")}
     assert {c["name"]: c for c in insp.get_columns("file")}["feature_model_id"]["nullable"] is False
+    assert "revoked_at" in {c["name"] for c in insp.get_columns("user_session")}
 
-    with db_at_003.connect() as conn:
+    with db_at_004.connect() as conn:
         assert conn.scalar(sa.text("SELECT id FROM data_set WHERE id = 7")) == 7
         assert conn.scalar(sa.text("SELECT id FROM file WHERE id = 9")) == 9
         assert conn.scalar(sa.text("SELECT id FROM ds_download_record WHERE id = 10")) == 10
         assert conn.scalar(sa.text("SELECT id FROM ds_view_record WHERE id = 11")) == 11
         assert conn.scalar(sa.text("SELECT id FROM user_session WHERE id = 50")) == 50
+        assert conn.scalar(sa.text("SELECT revoked_at FROM user_session WHERE id = 50")) is not None
 
 
-def test_downgrade_004_refuses_to_delete_esports_data(db_at_003):
-    mig = _migration_004()
-    with db_at_003.begin() as conn:
+def test_downgrade_005_refuses_to_delete_esports_data(db_at_004):
+    mig = _migration_005()
+    with db_at_004.begin() as conn:
         _run_op(conn, mig.upgrade)
         conn.execute(
             sa.text(
@@ -177,16 +185,16 @@ def test_downgrade_004_refuses_to_delete_esports_data(db_at_003):
             )
         )
 
-    with db_at_003.begin() as conn:
+    with db_at_004.begin() as conn:
         with pytest.raises(RuntimeError, match="without data loss"):
             _run_op(conn, mig.downgrade)
 
-    with db_at_003.connect() as conn:
+    with db_at_004.connect() as conn:
         assert conn.scalar(sa.text("SELECT COUNT(*) FROM data_set WHERE id = 12")) == 1
         assert conn.scalar(sa.text("SELECT COUNT(*) FROM file WHERE id = 13")) == 1
 
 
-def test_migration_004_clean_db_upgrade_downgrade_and_metadata_match(tmp_path):
+def test_migration_005_clean_db_upgrade_downgrade_and_metadata_match(tmp_path):
     migrations_dir = Path(__file__).parents[1] / "migrations"
     db_path = tmp_path / "clean_migrations.db"
 
@@ -201,7 +209,7 @@ def test_migration_004_clean_db_upgrade_downgrade_and_metadata_match(tmp_path):
 
     with mig_app.app_context():
         try:
-            command.upgrade(cfg, "004")
+            command.upgrade(cfg, "005")
 
             with db.engine.connect() as conn:
                 mc = MigrationContext.configure(conn)
@@ -211,26 +219,28 @@ def test_migration_004_clean_db_upgrade_downgrade_and_metadata_match(tmp_path):
                 for diff in diffs
                 if any(
                     f"'{tbl}'" in repr(diff) or f'"{tbl}"' in repr(diff)
-                    for tbl in ("data_set", "file", "feature_model")
+                    for tbl in ("data_set", "file", "feature_model", "user_session")
                 )
             ]
             assert table_diffs == []
 
-            command.downgrade(cfg, "003")
+            command.downgrade(cfg, "004")
             insp = sa.inspect(db.engine)
             assert "dataset_type" not in {c["name"] for c in insp.get_columns("data_set")}
             assert "dataset_id" not in {c["name"] for c in insp.get_columns("file")}
             assert {c["name"]: c for c in insp.get_columns("file")}["feature_model_id"]["nullable"] is False
+            assert "revoked_at" in {c["name"] for c in insp.get_columns("user_session")}
 
-            command.upgrade(cfg, "004")
+            command.upgrade(cfg, "005")
             insp_up = sa.inspect(db.engine)
             assert "dataset_type" in {c["name"] for c in insp_up.get_columns("data_set")}
             assert "dataset_id" in {c["name"] for c in insp_up.get_columns("file")}
+            assert "revoked_at" in {c["name"] for c in insp_up.get_columns("user_session")}
         finally:
             db.engine.dispose()
 
 
-def test_migration_004_offline_sql_generation_for_mariadb(capsys):
+def test_migration_005_offline_sql_generation_for_mariadb(capsys):
     migrations_dir = Path(__file__).parents[1] / "migrations"
 
     mig_app = Flask(__name__)
@@ -244,7 +254,7 @@ def test_migration_004_offline_sql_generation_for_mariadb(capsys):
 
     with mig_app.app_context():
         capsys.readouterr()
-        command.upgrade(cfg, "003:004", sql=True)
+        command.upgrade(cfg, "004:005", sql=True)
         upgrade_sql = capsys.readouterr().out
 
         assert "ALTER TABLE data_set ADD COLUMN dataset_type VARCHAR(50) NOT NULL DEFAULT 'uvl'" in upgrade_sql
@@ -253,7 +263,7 @@ def test_migration_004_offline_sql_generation_for_mariadb(capsys):
         assert "ADD CONSTRAINT fk_file_dataset_id FOREIGN KEY(dataset_id) REFERENCES data_set (id)" in upgrade_sql
         assert "ADD CONSTRAINT ck_file_single_owner CHECK" in upgrade_sql
 
-        command.downgrade(cfg, "004:003", sql=True)
+        command.downgrade(cfg, "005:004", sql=True)
         downgrade_sql = capsys.readouterr().out
 
         assert "DROP CONSTRAINT ck_file_single_owner" in downgrade_sql

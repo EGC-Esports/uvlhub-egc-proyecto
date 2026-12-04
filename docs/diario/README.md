@@ -24,7 +24,8 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 | DEC-009 | [DEC-009-enlaces-dinamicos-zenodo-fakenodo.md](decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md) | Aceptada | Derivación dinámica de enlaces de registro Zenodo/FakeNode desde `ZENODO_API_URL` en `view_dataset.html` (#17) |
 | DEC-010 | [DEC-010-login-con-segundo-factor.md](decisiones/DEC-010-login-con-segundo-factor.md) | Aceptada | Login en dos pasos con el 2FA activo: sin sesión ni cookie "remember me" hasta validar el código TOTP o de recuperación (#20) |
 | DEC-011 | [DEC-011-sesiones-en-servidor.md](decisiones/DEC-011-sesiones-en-servidor.md) | Propuesta (pendiente de aprobación del equipo) | Sesiones guardadas en una tabla propia (`user_session`) con IP, dispositivo, inicio y última actividad, enganchadas a las señales de Flask-Login (#21) |
-| DEC-012 | [DEC-012-jerarquia-polimorfica-sti-y-hubfile-esports.md](decisiones/DEC-012-jerarquia-polimorfica-sti-y-hubfile-esports.md) | Aceptada | Jerarquía polimórfica STI en `data_set`, `Hubfile.dataset_id` con propietario único y dataset único con CSV completo en `EsportsSeeder` (#10) |
+| DEC-012 | [DEC-012-revocacion-sesiones-y-remember-me.md](decisiones/DEC-012-revocacion-sesiones-y-remember-me.md) | Propuesta (pendiente de aprobación del equipo) | Revocación inmediata de sesiones (`revoked_at`) e invalidación de cookies `remember_token` mediante `<user_id>:<token>` en Flask-Login (#22) |
+| DEC-013 | [DEC-013-jerarquia-polimorfica-sti-y-hubfile-esports.md](decisiones/DEC-013-jerarquia-polimorfica-sti-y-hubfile-esports.md) | Aceptada | Jerarquía polimórfica STI en `data_set`, `Hubfile.dataset_id` con propietario único y dataset único con CSV completo en `EsportsSeeder` (#10) |
 
 ## Cómo añadir una nueva entrada
 
