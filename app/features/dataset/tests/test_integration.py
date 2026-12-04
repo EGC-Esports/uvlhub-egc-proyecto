@@ -600,3 +600,71 @@ def test_view_dataset_template_has_no_hardcoded_zenodo_urls():
 
     assert "zenodo.org" not in template_source
     assert "sandbox.zenodo.org" not in template_source
+
+
+def test_temp_file_upload_uvl_mode_accepts_uvl_and_rejects_csv_or_unknown_type(test_client, monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    _signup(test_client, email="uvl-regression@example.com")
+
+    uvl_resp = test_client.post(
+        "/dataset/file/upload",
+        data={"dataset_type": "uvl", "file": (io.BytesIO(b"features\n\tRoot\n"), "model.uvl")},
+        content_type="multipart/form-data",
+    )
+    assert uvl_resp.status_code == 200
+    assert uvl_resp.get_json()["filename"] == "model.uvl"
+
+    csv_in_uvl = test_client.post(
+        "/dataset/file/upload",
+        data={"dataset_type": "uvl", "file": (io.BytesIO(b"a;b\n1;2\n"), "matches.csv")},
+        content_type="multipart/form-data",
+    )
+    assert csv_in_uvl.status_code == 400
+    assert csv_in_uvl.get_json()["message"] == "No valid file"
+
+    bad_type = test_client.post(
+        "/dataset/file/upload",
+        data={"dataset_type": "unknown", "file": (io.BytesIO(b"features\n\tRoot\n"), "model.uvl")},
+        content_type="multipart/form-data",
+    )
+    assert bad_type.status_code == 400
+
+
+def test_uvl_dataset_upload_end_to_end_regression(test_client, monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    user_id = _signup(test_client, email="uvl-e2e@example.com")
+
+    temp_resp = test_client.post(
+        "/dataset/file/upload",
+        data={"file": (io.BytesIO(b"features\n\tRoot\n"), "model.uvl")},
+        content_type="multipart/form-data",
+    )
+    assert temp_resp.status_code == 200
+    uvl_filename = temp_resp.get_json()["filename"]
+
+    monkeypatch.setattr("app.features.zenodo.services.ZenodoService.create_new_deposition", lambda self, ds: {})
+
+    upload_resp = test_client.post(
+        "/dataset/upload",
+        data={
+            "dataset_type": "uvl",
+            "title": "UVL Regression Dataset",
+            "desc": "Checks UVL upload still works",
+            "publication_type": "other",
+            "feature_models-0-uvl_filename": uvl_filename,
+            "feature_models-0-title": "Model 1",
+            "feature_models-0-desc": "Model description",
+            "feature_models-0-publication_type": "none",
+        },
+    )
+    assert upload_resp.status_code == 200
+    assert upload_resp.get_json()["message"] == "Everything works!"
+
+    with test_client.application.app_context():
+        datasets = DataSetRepository().get_unsynchronized(user_id)
+        assert len(datasets) == 1
+        assert datasets[0].dataset_type == "uvl"
+        assert len(datasets[0].feature_models) == 1
+        assert (tmp_path / "uploads" / f"user_{user_id}" / f"dataset_{datasets[0].id}" / "model.uvl").is_file()

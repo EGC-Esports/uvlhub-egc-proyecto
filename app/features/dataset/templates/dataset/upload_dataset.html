@@ -50,6 +50,16 @@
 
                             <div class="col-lg-6 col-xs-12 col-md-12">
                                 <div class="mb-3">
+                                    {{ form.dataset_type.label(class="form-label") }} *
+                                    {{ form.dataset_type(class="form-control", id="dataset_type") }}
+                                    {% for error in form.dataset_type.errors %}
+                                        <span style="color: red;">{{ error }}</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="col-lg-6 col-xs-12 col-md-12">
+                                <div class="mb-3">
                                     {{ form.title.label(class="form-label") }} *
                                     {{ form.title(class="form-control") }}
                                     {% for error in form.title.errors %}
@@ -214,9 +224,13 @@
 
         <div class="col-xl-6 col-lg-12 col-md-12 col-sm-12">
 
-            <h1 class="h3 mb-3 mt-2">UVL models</h1>
+            <h1 class="h3 mb-3 mt-2" id="files_section_title">UVL models</h1>
 
             <div id="uploaded_models_form" style="padding-left: 2rem">
+
+                <div id="esports_csv_hint" class="alert alert-info py-2 px-3 small" style="display: none;">
+                    Formato admitido: archivos <code>.csv</code> en UTF-8 con separador <code>;</code> y las 24 columnas del esquema oficial de Esports (Valorant).
+                </div>
 
                 <form action="{{ url_for('dataset.upload') }}" class="dropzone" id="myDropzone">
                     <div id="dropzone-text"></div>
@@ -228,29 +242,106 @@
                 <ul class="mt-2" id="file-list"></ul>
 
                 <script>
+                    const datasetTypeSelect = document.getElementById('dataset_type');
+
+                    function getSelectedDatasetType() {
+                        return datasetTypeSelect ? datasetTypeSelect.value : 'uvl';
+                    }
+
+                    function getFileExtension(filename) {
+                        if (!filename || filename.indexOf('.') === -1) return '';
+                        return filename.split('.').pop().toLowerCase();
+                    }
+
                     let dropzone = Dropzone.options.myDropzone = {
                         url: "/dataset/file/upload",
                         paramName: 'file',
-                        maxFilesize: 10,
-                        acceptedFiles: '.uvl',
+                        maxFilesize: getSelectedDatasetType() === 'esports' ? 50 : 10,
+                        acceptedFiles: getSelectedDatasetType() === 'esports' ? '.csv' : '.uvl',
                         init: function () {
 
                             let fileList = document.getElementById('file-list');
                             let dropzoneText = document.getElementById('dropzone-text');
                             let alerts = document.getElementById('alerts');
+                            let filesSectionTitle = document.getElementById('files_section_title');
+                            let esportsCsvHint = document.getElementById('esports_csv_hint');
+                            let dropzoneInstance = this;
+
+                            function clearAlerts() {
+                                alerts.innerHTML = '';
+                                alerts.style.display = 'none';
+                            }
+
+                            function addAlert(message) {
+                                let alert = document.createElement('p');
+                                alert.textContent = message;
+                                alerts.appendChild(alert);
+                                alerts.style.display = 'block';
+                            }
+
+                            function updateUploadModeUI() {
+                                const isEsports = getSelectedDatasetType() === 'esports';
+                                filesSectionTitle.textContent = isEsports ? 'Esports CSV files' : 'UVL models';
+                                esportsCsvHint.style.display = isEsports ? 'block' : 'none';
+                                dropzoneInstance.options.acceptedFiles = isEsports ? '.csv' : '.uvl';
+                                dropzoneInstance.options.maxFilesize = isEsports ? 50 : 10;
+                                if (dropzoneInstance.hiddenFileInput) {
+                                    dropzoneInstance.hiddenFileInput.setAttribute('accept', isEsports ? '.csv' : '.uvl');
+                                }
+                            }
+
+                            function deleteTempServerFile(filename) {
+                                if (!filename) return;
+                                let xhr = new XMLHttpRequest();
+                                xhr.open('POST', '/dataset/file/delete', true);
+                                xhr.setRequestHeader('Content-Type', 'application/json');
+                                xhr.onload = function () {
+                                    if (xhr.status === 200) {
+                                        console.log('Deleted file from server');
+                                    }
+                                };
+                                xhr.send(JSON.stringify({file: filename}));
+                            }
+
+                            updateUploadModeUI();
+
+                            if (datasetTypeSelect) {
+                                datasetTypeSelect.addEventListener('change', function () {
+                                    Array.from(fileList.children).forEach(function (item) {
+                                        if (item.dataset.serverFilename) {
+                                            deleteTempServerFile(item.dataset.serverFilename);
+                                        }
+                                    });
+                                    fileList.innerHTML = '';
+                                    dropzoneInstance.removeAllFiles(true);
+                                    clearAlerts();
+                                    if (typeof clean_upload_errors === 'function') {
+                                        clean_upload_errors();
+                                    }
+                                    document.getElementById("upload_dataset").style.display = "none";
+                                    const agreeCheckbox = document.getElementById('agreeCheckbox');
+                                    const uploadButton = document.getElementById('upload_button');
+                                    if (agreeCheckbox) agreeCheckbox.checked = false;
+                                    if (uploadButton) uploadButton.disabled = true;
+                                    updateUploadModeUI();
+                                });
+                            }
+
+                            this.on('sending', function (file, xhr, formData) {
+                                formData.append('dataset_type', getSelectedDatasetType());
+                            });
 
                             this.on('addedfile', function (file) {
-
-                                let ext = file.name.split('.').pop();
-                                if (ext !== 'uvl') {
+                                let ext = getFileExtension(file.name);
+                                let expectedExt = getSelectedDatasetType() === 'esports' ? 'csv' : 'uvl';
+                                if (ext !== expectedExt) {
                                     this.removeFile(file);
-
-                                    let alert = document.createElement('p');
-                                    alert.textContent = 'Invalid file extension: ' + file.name;
-                                    alerts.appendChild(alert);
-                                    alerts.style.display = 'block';
+                                    if (expectedExt === 'csv') {
+                                        addAlert('Extensión no válida para Esports (solo .csv): ' + file.name);
+                                    } else {
+                                        addAlert('Invalid file extension: ' + file.name);
+                                    }
                                 }
-
                             });
 
                             this.on('success', function (file, response) {
@@ -260,15 +351,51 @@
                                 show_upload_dataset();
 
                                 console.log("File uploaded: ", response);
-                                // actions when UVL model is uploaded
+
                                 let listItem = document.createElement('li');
+                                listItem.dataset.serverFilename = response.filename;
                                 let h4Element = document.createElement('h4');
                                 h4Element.textContent = response.filename;
                                 listItem.appendChild(h4Element);
 
-                                // generate incremental id for form
                                 let formUniqueId = generateIncrementalId();
 
+                                if (getSelectedDatasetType() === 'esports') {
+                                    if (response.rows !== undefined) {
+                                        let rowsBadge = document.createElement('span');
+                                        rowsBadge.className = 'badge bg-success me-2';
+                                        rowsBadge.textContent = response.rows + ' filas válidas';
+                                        listItem.appendChild(rowsBadge);
+                                    }
+
+                                    let removeCsvButton = document.createElement('button');
+                                    removeCsvButton.type = 'button';
+                                    removeCsvButton.textContent = 'Delete CSV';
+                                    removeCsvButton.classList.add('remove-button', 'btn', 'btn-outline-danger', 'btn-sm');
+                                    removeCsvButton.style.borderRadius = '5px';
+
+                                    let hiddenInput = document.createElement('input');
+                                    hiddenInput.type = 'hidden';
+                                    hiddenInput.name = `csv_files-${formUniqueId}-csv_filename`;
+                                    hiddenInput.value = response.filename;
+
+                                    removeCsvButton.addEventListener('click', function () {
+                                        fileList.removeChild(listItem);
+                                        dropzone.removeFile(file);
+                                        deleteTempServerFile(response.filename);
+                                        if (fileList.children.length === 0) {
+                                            document.getElementById("upload_dataset").style.display = "none";
+                                            clean_upload_errors();
+                                        }
+                                    });
+
+                                    listItem.appendChild(removeCsvButton);
+                                    listItem.appendChild(hiddenInput);
+                                    fileList.appendChild(listItem);
+                                    return;
+                                }
+
+                                // actions when UVL model is uploaded
                                 /*
                                     ##########################################
                                     FORM BUTTON
@@ -313,23 +440,11 @@
                                 removeButton.addEventListener('click', function () {
                                     fileList.removeChild(listItem);
                                     this.removeFile(file);
-
-                                    // Ajax request
-                                    let xhr = new XMLHttpRequest();
-                                    xhr.open('POST', '/dataset/file/delete', true);
-                                    xhr.setRequestHeader('Content-Type', 'application/json');
-                                    xhr.onload = function () {
-                                        if (xhr.status === 200) {
-                                            console.log('Deleted file from server');
-
-                                            if (dropzone.files.length === 0) {
-                                                document.getElementById("upload_dataset").style.display = "none";
-                                                clean_upload_errors();
-                                            }
-
-                                        }
-                                    };
-                                    xhr.send(JSON.stringify({file: file.name}));
+                                    deleteTempServerFile(response.filename || file.name);
+                                    if (dropzone.files.length === 0) {
+                                        document.getElementById("upload_dataset").style.display = "none";
+                                        clean_upload_errors();
+                                    }
                                 }.bind(this));
 
                                 /*
@@ -433,10 +548,20 @@
 
                             this.on('error', function (file, response) {
                                 console.error("Error uploading file: ", response);
-                                let alert = document.createElement('p');
-                                alert.textContent = 'UVL not valid: ' + file.name;
-                                alerts.appendChild(alert);
-                                alerts.style.display = 'block';
+                                const expectedExt = getSelectedDatasetType() === 'esports' ? 'csv' : 'uvl';
+                                if (!file.xhr && getFileExtension(file.name) !== expectedExt) {
+                                    return;
+                                }
+                                let serverMessage = response && typeof response === 'object' && response.message ? response.message : response;
+                                if (getSelectedDatasetType() === 'esports') {
+                                    this.removeFile(file);
+                                    const msg = (typeof serverMessage === 'string' && serverMessage.trim())
+                                        ? serverMessage
+                                        : 'Archivo CSV no válido';
+                                    addAlert(file.name + ': ' + msg);
+                                } else {
+                                    addAlert('UVL not valid: ' + file.name);
+                                }
                             });
 
                         }
