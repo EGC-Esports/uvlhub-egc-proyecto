@@ -56,11 +56,11 @@ class HubfileService(BaseService):
         return os.path.abspath(os.path.dirname(self.get_path_by_hubfile(hubfile)))
 
     def read_text(self, hubfile: Hubfile) -> str | None:
-        """Read the hubfile's UVL content. Returns ``None`` if the file is missing."""
+        """Read the hubfile's text content. Returns ``None`` if the file is missing."""
         path = self.get_path_by_hubfile(hubfile)
         if not os.path.exists(path):
             return None
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             return f.read()
 
 

@@ -92,7 +92,7 @@ class HubfileDownloadRecord(db.Model):
 @event.listens_for(Hubfile, "before_update")
 def _validate_hubfile_single_owner(_mapper, _connection, target: Hubfile) -> None:
     """Garantiza que cada Hubfile pertenezca exactamente a un FeatureModel o a un BaseDataset."""
-    has_fm = target.feature_model_id is not None or target.feature_model is not None
-    has_ds = target.dataset_id is not None or getattr(target, "owner_dataset", None) is not None
+    has_fm = target.feature_model_id is not None or target.__dict__.get("feature_model") is not None
+    has_ds = target.dataset_id is not None or target.__dict__.get("owner_dataset") is not None
     if has_fm == has_ds:
         raise ValueError("Hubfile must belong to either a feature_model or a dataset, not both or neither.")
