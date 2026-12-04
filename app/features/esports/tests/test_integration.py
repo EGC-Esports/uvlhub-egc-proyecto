@@ -6,11 +6,11 @@ import pytest
 
 from app import db
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import DSDownloadRecord, PublicationType
+from app.features.dataset.models import DSDownloadRecord, DSViewRecord, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DSMetaDataRepository
 from app.features.dataset.services import calculate_checksum_and_size
 from app.features.esports.repositories import EsportsRepository
-from app.features.hubfile.models import Hubfile, HubfileDownloadRecord
+from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
 
 pytestmark = pytest.mark.integration
 
@@ -42,7 +42,7 @@ def test_esports_dataset_and_csv_hubfile_download_work_and_appear_in_api(test_ap
         dest_dir = tmp_path / "uploads" / f"user_{user.id}" / f"dataset_{esp_ds.id}"
         dest_dir.mkdir(parents=True, exist_ok=True)
         csv_path = dest_dir / "valorant_esports_dataset.csv"
-        csv_path.write_text("match_date;event_name\n08/01/2022 15:30;LAN\n", encoding="utf-8-sig")
+        csv_path.write_text("match_date;player_name\n08/01/2022 15:30;Peña\n", encoding="utf-8-sig")
 
         checksum, size = calculate_checksum_and_size(str(csv_path))
         hubfile = Hubfile(
@@ -67,17 +67,34 @@ def test_esports_dataset_and_csv_hubfile_download_work_and_appear_in_api(test_ap
         assert f"dataset_{esp_id}/valorant_esports_dataset.csv" in zf.namelist()
     zip_resp.close()
 
-    # 2. Descarga directa del Hubfile CSV
+    # 2. Descarga directa y visualización UTF-8 del Hubfile CSV
     file_resp = test_client.get(f"/file/download/{hubfile_id}")
     assert file_resp.status_code == 200
-    assert b"match_date;event_name" in file_resp.data
+    assert "Peña".encode("utf-8") in file_resp.data
     file_resp.close()
+
+    view_resp = test_client.get(f"/file/view/{hubfile_id}")
+    assert view_resp.status_code == 200
+    view_payload = view_resp.get_json()
+    assert view_payload["success"] is True
+    assert "Peña" in view_payload["content"]
+
+    # 3. Página pública del dataset por DOI y portada pública
+    doi_resp = test_client.get("/doi/10.1234/esports-api/")
+    assert doi_resp.status_code == 200
+    assert b"Esports API Dataset" in doi_resp.data
+
+    home_resp = test_client.get("/")
+    assert home_resp.status_code == 200
+    assert b"Esports API Dataset" in home_resp.data
 
     with test_app.app_context():
         assert DSDownloadRecord.query.filter_by(dataset_id=esp_id).count() == 1
+        assert DSViewRecord.query.filter_by(dataset_id=esp_id).count() == 1
         assert HubfileDownloadRecord.query.filter_by(file_id=hubfile_id).count() == 1
+        assert HubfileViewRecord.query.filter_by(file_id=hubfile_id).count() == 1
 
-    # 3. API pública incluye tanto UVL como Esports
+    # 4. API pública incluye tanto UVL como Esports
     api_list = test_client.get("/api/v1/datasets/")
     assert api_list.status_code == 200
     returned_ids = {item["dataset_id"] for item in api_list.get_json()["items"]}

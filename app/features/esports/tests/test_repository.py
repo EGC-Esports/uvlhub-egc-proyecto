@@ -155,18 +155,34 @@ def test_esports_seeder_rolls_back_and_cleans_up_on_error(test_app, clean_databa
         assert EsportsDataset.query.count() == 0
 
         UserRepository().create(email="user1@example.com", password="secret")
-        monkeypatch.setattr(
-            "app.features.esports.seeders.calculate_checksum_and_size",
-            lambda _path: (_ for _ in ()).throw(OSError("disk error")),
-        )
-        with pytest.raises(OSError, match="disk error"):
-            EsportsSeeder().run()
+        with monkeypatch.context() as mp:
+            mp.setattr(
+                "app.features.esports.seeders.calculate_checksum_and_size",
+                lambda _path: (_ for _ in ()).throw(OSError("disk error")),
+            )
+            with pytest.raises(OSError, match="disk error"):
+                EsportsSeeder().run()
 
         assert EsportsDataset.query.count() == 0
         assert DSMetaData.query.count() == 0
         assert Hubfile.query.count() == 0
         uploads_dir = tmp_path / "uploads"
         assert not any(uploads_dir.rglob("*.csv")) if uploads_dir.exists() else True
+
+        # Si falla al autorreparar un fichero faltante, limpia el fichero recién creado.
+        EsportsSeeder().run()
+
+        dataset = EsportsDataset.query.one()
+        stored_csv = tmp_path / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}" / ESPORTS_CSV_FILENAME
+        stored_csv.unlink()
+        with monkeypatch.context() as mp:
+            mp.setattr(
+                "app.features.esports.seeders.calculate_checksum_and_size",
+                lambda _path: (_ for _ in ()).throw(OSError("repair error")),
+            )
+            with pytest.raises(OSError, match="repair error"):
+                EsportsSeeder().run()
+        assert not stored_csv.exists()
 
 
 def test_polymorphic_queries_and_records_work_for_both_uvl_and_esports(test_app, clean_database):
