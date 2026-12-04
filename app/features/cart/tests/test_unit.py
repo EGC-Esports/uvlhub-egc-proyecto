@@ -1,0 +1,57 @@
+"""Unit tests for cart service operations without a database."""
+
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from flask import Flask, session
+
+import app.features.cart.services as cart_services
+from app.features.cart.services import ANONYMOUS_CART_SESSION_KEY, ShoppingCartService
+
+pytestmark = pytest.mark.unit
+
+
+def _service(monkeypatch, dataset):
+    session_db = SimpleNamespace(get=Mock(return_value=dataset))
+    monkeypatch.setattr(cart_services.db, "session", session_db)
+    service = ShoppingCartService()
+    service.repository = Mock()
+    return service
+
+
+def test_add_and_remove_dataset_for_anonymous_user_updates_session(monkeypatch):
+    dataset_id = 17
+    service = _service(monkeypatch, SimpleNamespace(id=dataset_id))
+    app = Flask(__name__)
+    app.secret_key = "test-session-key"
+
+    with app.test_request_context("/"):
+        assert service.add_dataset(dataset_id) is True
+        assert service.add_dataset(dataset_id) is True
+        assert session[ANONYMOUS_CART_SESSION_KEY] == [dataset_id]
+
+        service.remove_dataset(dataset_id)
+
+        assert session[ANONYMOUS_CART_SESSION_KEY] == []
+        service.repository.add_dataset.assert_not_called()
+        service.repository.remove_dataset.assert_not_called()
+
+
+def test_add_and_remove_dataset_for_authenticated_user_use_repository(monkeypatch):
+    dataset_id = 23
+    user = SimpleNamespace(id=5)
+    service = _service(monkeypatch, SimpleNamespace(id=dataset_id))
+
+    assert service.add_dataset(dataset_id, user) is True
+    service.repository.add_dataset.assert_called_once_with(user.id, dataset_id)
+
+    service.remove_dataset(dataset_id, user)
+    service.repository.remove_dataset.assert_called_once_with(user.id, dataset_id)
+
+
+def test_add_unknown_dataset_returns_false_without_repository_write(monkeypatch):
+    service = _service(monkeypatch, None)
+
+    assert service.add_dataset(999) is False
+    service.repository.add_dataset.assert_not_called()
