@@ -3,7 +3,7 @@ import os
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset
 from app.features.hubfile.models import Hubfile
 from app.features.hubfile.repositories import (
     HubfileDownloadRecordRepository,
@@ -18,16 +18,18 @@ class HubfileService(BaseService):
         self.hubfile_view_record_repository = HubfileViewRecordRepository()
         self.hubfile_download_record_repository = HubfileDownloadRecordRepository()
 
-    def get_owner_user_by_hubfile(self, hubfile: Hubfile) -> User:
+    def get_owner_user_by_hubfile(self, hubfile: Hubfile) -> User | None:
         return self.repository.get_owner_user_by_hubfile(hubfile)
 
-    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> DataSet:
+    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> BaseDataset | None:
         return self.repository.get_dataset_by_hubfile(hubfile)
 
     def get_path_by_hubfile(self, hubfile: Hubfile) -> str:
 
         hubfile_user = self.get_owner_user_by_hubfile(hubfile)
         hubfile_dataset = self.get_dataset_by_hubfile(hubfile)
+        if hubfile_user is None or hubfile_dataset is None:
+            raise ValueError(f"Hubfile<{hubfile.id}> has no owning dataset or user.")
         working_dir = os.getenv("WORKING_DIR", "")
 
         path = os.path.join(
@@ -54,11 +56,11 @@ class HubfileService(BaseService):
         return os.path.abspath(os.path.dirname(self.get_path_by_hubfile(hubfile)))
 
     def read_text(self, hubfile: Hubfile) -> str | None:
-        """Read the hubfile's UVL content. Returns ``None`` if the file is missing."""
+        """Read the hubfile's text content. Returns ``None`` if the file is missing."""
         path = self.get_path_by_hubfile(hubfile)
         if not os.path.exists(path):
             return None
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             return f.read()
 
 
