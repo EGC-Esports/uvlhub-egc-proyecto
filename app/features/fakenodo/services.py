@@ -9,7 +9,7 @@ ALLOWED_FILE_EXTENSIONS = frozenset({".csv", ".uvl"})
 DEFAULT_BASE_URL = "/fakenodo/api/deposit/depositions"
 
 # 10.5072 is DataCite's test prefix: no real DOI starts with it, so a fakenodo
-# DOI can never be mistaken for a Zenodo one (10.5281). See DEC-013.
+# DOI can never be mistaken for a Zenodo one (10.5281). See DEC-014.
 DOI_PREFIX = "10.5072"
 
 # Deposition states, as Zenodo names them.

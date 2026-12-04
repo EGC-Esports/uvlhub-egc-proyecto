@@ -2,7 +2,7 @@
 
 - **Work Item:** `#2` (`WI-fakenodo` / issue `#177` del repositorio original).
 - **Sub-issues:** `#14` (`WI-2.1`, infraestructura base — integrada en `trunk`), `#15` (`WI-2.2`, CRUD de deposiciones y archivos — integrada en `trunk`), `#16` (`WI-2.3`, publicación, DOI y versionado — rama `feat/16-versionado-doi-fakenodo`), `#17` (`WI-2.4`, enlaces dinámicos y documentación — rama `docs/17-enlaces-dinamicos-fakenodo`).
-- **Decisiones asociadas:** [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md), [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md), [DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md) y [DEC-013](../diario/decisiones/DEC-013-publicacion-doi-y-versionado-fakenodo.md).
+- **Decisiones asociadas:** [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md), [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md), [DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md) y [DEC-014](../diario/decisiones/DEC-014-publicacion-doi-y-versionado-fakenodo.md).
 
 ---
 
@@ -83,7 +83,7 @@ Para mantener trazabilidad estricta con el código del repositorio, conviene dis
   - Blueprint `/fakenodo` y endpoints CRUD en memoria para listar (`GET /fakenodo/api/deposit/depositions`), crear (`POST`), consultar (`GET /<id>`), borrar (`DELETE /<id>`) y subir archivos CSV/UVL (`POST /<id>/files`), conforme a [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md).
 - **Implementado en esta rama (`#17`):**
   - Selección única por `ZENODO_API_URL` en `ZenodoService.get_zenodo_url()` y generación dinámica de enlaces de registro en `ZenodoService.get_record_url()` + `view_dataset.html` ([DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md)).
-- **Publicación, DOI y versionado (`#16`, [DEC-013](../diario/decisiones/DEC-013-publicacion-doi-y-versionado-fakenodo.md)):**
+- **Publicación, DOI y versionado (`#16`, [DEC-014](../diario/decisiones/DEC-014-publicacion-doi-y-versionado-fakenodo.md)):**
   - `POST /<id>/actions/publish` (`202`) asigna `doi` (`10.5072/fakenodo.<id>`) y `conceptdoi` (`10.5072/fakenodo.concept.<conceptrecid>`); exige al menos un fichero.
   - `POST /<id>/actions/edit` (`201`) y `PUT /<id>` (`200`) cambian los metadatos de una deposición publicada; al volver a publicarla conserva el DOI.
   - `POST /<id>/actions/newversion` (`201`) crea un borrador del mismo concepto con copia de los ficheros (`links.latest_draft`), y `DELETE /<id>/files/<file_id>` (`204`) quita ficheros de un borrador. Al publicarlo con ficheros distintos obtiene un DOI nuevo y el mismo concept DOI; con los mismos ficheros responde `400`.
