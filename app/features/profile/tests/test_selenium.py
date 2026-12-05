@@ -16,6 +16,8 @@ rejects before anything is persisted. Both leave the profile exactly as
 they found it, so the suite is safe to run repeatedly.
 """
 
+import uuid
+
 import pytest
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -89,6 +91,12 @@ def _submit_when_settled(driver):
     WebDriverWait(driver, 15).until(EC.staleness_of(button), "the form was never submitted")
 
 
+def _submit_with_enter(driver, element):
+    WebDriverWait(driver, 15).until(lambda d: d.execute_script("return document.readyState") == "complete")
+    element.send_keys(Keys.ENTER)
+    WebDriverWait(driver, 15).until(EC.staleness_of(element), "the form was never submitted")
+
+
 @pytest.mark.parametrize("path", ["/profile/summary", "/profile/edit"])
 def test_profile_pages_send_anonymous_visitors_to_the_login_form(path):
     driver = initialize_driver()
@@ -135,10 +143,12 @@ def test_summary_lists_only_the_datasets_owned_by_the_user(user):
         _log_in(driver, host, user)
         driver.get(f"{host}/profile/summary")
 
-        WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, "table tbody tr")))
+        WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, "#user-datasets-table tbody tr")),
+        )
         titles = [
             row.find_element(By.TAG_NAME, "td").text.strip()
-            for row in driver.find_elements(By.CSS_SELECTOR, "table tbody tr")
+            for row in driver.find_elements(By.CSS_SELECTOR, "#user-datasets-table tbody tr")
         ]
 
         assert sorted(titles) == sorted(user["datasets"])
@@ -161,10 +171,12 @@ def test_summary_dataset_titles_link_to_their_own_dataset_page():
         _log_in(driver, host, USER_ONE)
         driver.get(f"{host}/profile/summary")
 
-        WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, "table tbody tr a")))
+        WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, "#user-datasets-table tbody tr a")),
+        )
         links = {
             link.text.strip(): link.get_attribute("href")
-            for link in driver.find_elements(By.CSS_SELECTOR, "table tbody tr a")
+            for link in driver.find_elements(By.CSS_SELECTOR, "#user-datasets-table tbody tr a")
         }
 
         assert sorted(links) == sorted(USER_ONE["datasets"])
@@ -172,6 +184,76 @@ def test_summary_dataset_titles_link_to_their_own_dataset_page():
             assert links[title].endswith(f"/doi/{doi}")
     finally:
         close_driver(driver)
+
+
+def test_user_can_close_another_session_and_all_other_sessions_without_closing_current():
+    current_driver = initialize_driver()
+    other_driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+        email = f"session-actions-{uuid.uuid4().hex[:12]}@example.com"
+        password = "sessionpass"
+
+        current_driver.get(f"{host}/signup/")
+        for field, value in {
+            "name": "Ada",
+            "surname": "Lovelace",
+            "email": email,
+            "password": password,
+        }.items():
+            current_driver.find_element(By.NAME, field).send_keys(value)
+        _submit_with_enter(current_driver, current_driver.find_element(By.NAME, "password"))
+        WebDriverWait(current_driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, 'a[href="/logout"]')))
+
+        other_driver.get(f"{host}/login")
+        for field, value in {"email": email, "password": password}.items():
+            other_driver.find_element(By.NAME, field).send_keys(value)
+        _submit_with_enter(other_driver, other_driver.find_element(By.NAME, "password"))
+        WebDriverWait(other_driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, 'a[href="/logout"]')))
+
+        current_driver.get(f"{host}/profile/summary")
+        WebDriverWait(current_driver, 15).until(
+            EC.presence_of_element_located((By.ID, "user-sessions-table")),
+        )
+        rows = current_driver.find_elements(By.CSS_SELECTOR, "#user-sessions-table tbody tr[data-session-id]")
+        other_row = next(row for row in rows if "Current session" not in row.text)
+        close_button = other_row.find_element(By.XPATH, ".//button[normalize-space()='Close session']")
+        _submit_with_enter(current_driver, close_button)
+        WebDriverWait(current_driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, "#user-sessions-table .btn-primary")),
+        )
+
+        other_driver.get(f"{host}/profile/summary")
+        WebDriverWait(other_driver, 15).until(EC.presence_of_element_located((By.NAME, "password")))
+        assert "/login" in other_driver.current_url
+
+        other_driver.get(f"{host}/login")
+        for field, value in {"email": email, "password": password}.items():
+            other_driver.find_element(By.NAME, field).send_keys(value)
+        _submit_with_enter(other_driver, other_driver.find_element(By.NAME, "password"))
+        WebDriverWait(other_driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, 'a[href="/logout"]')))
+
+        current_driver.get(f"{host}/profile/summary")
+        _submit_with_enter(
+            current_driver,
+            current_driver.find_element(By.ID, "close-other-sessions-button"),
+        )
+        WebDriverWait(other_driver, 15).until(
+            lambda driver: driver.execute_script("return document.readyState") == "complete",
+        )
+        other_driver.get(f"{host}/profile/summary")
+        WebDriverWait(other_driver, 15).until(EC.presence_of_element_located((By.NAME, "password")))
+        assert "/login" in other_driver.current_url
+
+        current_driver.get(f"{host}/profile/summary")
+        WebDriverWait(current_driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, "#user-sessions-table .btn-primary")),
+        )
+        assert current_driver.find_element(By.CSS_SELECTOR, "#user-sessions-table").text.count("Current session") == 1
+        current_driver.get(f"{host}/logout")
+    finally:
+        close_driver(other_driver)
+        close_driver(current_driver)
 
 
 def test_edit_form_arrives_prefilled_with_the_stored_profile():

@@ -2,11 +2,12 @@
 
 import re
 import time
+from datetime import datetime, timezone
 
 import pyotp
 import pytest
 
-from app.features.auth.models import RECOVERY_CODE_ALPHABET, TOTP_ISSUER, RecoveryCode, User
+from app.features.auth.models import RECOVERY_CODE_ALPHABET, TOTP_ISSUER, RecoveryCode, User, UserSession
 
 pytestmark = pytest.mark.unit
 
@@ -22,6 +23,36 @@ def test_check_password_rejects_wrong_value():
     user = User(email="alice@example.com")
     user.set_password("secret")
     assert user.check_password("nope") is False
+
+
+def test_set_password_on_unpersisted_user_does_not_revoke_sessions(monkeypatch):
+    from app.features.auth.services import UserSessionService
+
+    revoked_users = []
+    monkeypatch.setattr(
+        UserSessionService,
+        "revoke_all",
+        lambda self, user, **kwargs: revoked_users.append(user),
+    )
+    user = User(id=123, email="alice@example.com", password="old-secret")
+
+    user.set_password("new-secret")
+
+    assert user.check_password("new-secret") is True
+    assert revoked_users == []
+
+
+def test_revoke_marks_a_session_inactive_and_keeps_its_first_revocation_time():
+    user_session = UserSession(token_hash="token-hash")
+    first_revocation = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    later_revocation = first_revocation.replace(year=first_revocation.year + 1)
+
+    user_session.revoke(first_revocation)
+    user_session.revoke(later_revocation)
+
+    assert user_session.is_revoked
+    assert not user_session.is_active
+    assert user_session.revoked_at == first_revocation
 
 
 # --- 2FA: secreto TOTP (WI200-1) ---------------------------------------------

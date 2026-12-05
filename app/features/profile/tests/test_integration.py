@@ -5,6 +5,8 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import db
+from app.features.auth.repositories import UserRepository, UserSessionRepository
+from app.features.auth.services import SERVER_SESSION_KEY
 from app.features.dataset.models import DataSet, DSMetaData, PublicationType
 from app.features.profile.repositories import UserProfileRepository
 
@@ -20,6 +22,26 @@ def signup(test_client, email="profile-user@example.com", name="Ada", surname="L
         data={"email": email, "password": "profilepass", "name": name, "surname": surname},
         follow_redirects=False,
     )
+
+
+def log_in_another_client(test_app, email, *, user_agent):
+    client = test_app.test_client()
+    response = client.post(
+        "/login",
+        data={"email": email, "password": "profilepass"},
+        headers={"User-Agent": user_agent},
+        environ_base={"REMOTE_ADDR": "198.51.100.77"},
+        follow_redirects=False,
+    )
+    assert response.status_code in (302, 303)
+    return client
+
+
+def session_id_for_client(test_app, client):
+    with client.session_transaction() as browser_session:
+        token = browser_session[SERVER_SESSION_KEY]
+    with test_app.app_context():
+        return UserSessionRepository().get_by_token(token).id
 
 
 def make_dataset(user_id, title, created_at):
@@ -57,6 +79,94 @@ def test_summary_renders_profile_details(test_app, test_client):
     assert "Lovelace" in body
     assert "summary@example.com" in body
     assert "0 datasets" in body
+
+
+def test_summary_shows_active_sessions_and_marks_current_without_showing_ip(test_app, test_client):
+    email = "summary-sessions@example.com"
+    signup(test_client, email=email)
+    other_client = log_in_another_client(test_app, email, user_agent="Second browser")
+    current_session_id = session_id_for_client(test_app, test_client)
+    other_session_id = session_id_for_client(test_app, other_client)
+
+    response = test_client.get("/profile/summary")
+    body = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "User sessions" in body
+    assert "User agent" in body
+    assert "Created at" in body
+    assert "Last activity at" in body
+    assert "Actions" in body
+    assert "Second browser" in body
+    assert "Current session" in body
+    assert "Close session" in body
+    assert body.count("Current session") == 1
+    assert f'data-session-id="{current_session_id}"' in body
+    assert f'data-session-id="{other_session_id}"' in body
+    assert "198.51.100.77" not in body
+
+
+def test_close_session_revokes_only_another_session_and_rejects_current(test_app, test_client):
+    email = "close-session@example.com"
+    signup(test_client, email=email)
+    other_client = log_in_another_client(test_app, email, user_agent="Other browser")
+    current_session_id = session_id_for_client(test_app, test_client)
+    other_session_id = session_id_for_client(test_app, other_client)
+
+    response = test_client.post(f"/profile/sessions/{other_session_id}/close")
+
+    assert response.status_code in (302, 303)
+    with test_app.app_context():
+        repo = UserSessionRepository()
+        assert repo.get_by_id_and_user(current_session_id, UserRepository().get_by_email(email).id).is_active
+        assert repo.get_by_id_and_user(other_session_id, UserRepository().get_by_email(email).id).is_revoked
+
+    response = test_client.post(f"/profile/sessions/{current_session_id}/close", follow_redirects=True)
+
+    assert response.status_code == 200
+    assert "The current session cannot be closed here" in response.get_data(as_text=True)
+    with test_app.app_context():
+        current = UserSessionRepository().get_by_id_and_user(
+            current_session_id, UserRepository().get_by_email(email).id
+        )
+        assert current.is_active
+
+
+def test_close_all_other_sessions_preserves_the_current_session(test_app, test_client):
+    email = "close-all-sessions@example.com"
+    signup(test_client, email=email)
+    other_clients = [log_in_another_client(test_app, email, user_agent=f"Other browser {index}") for index in range(2)]
+    current_session_id = session_id_for_client(test_app, test_client)
+    other_session_ids = [session_id_for_client(test_app, client) for client in other_clients]
+
+    response = test_client.post("/profile/sessions/close-others")
+
+    assert response.status_code in (302, 303)
+    with test_app.app_context():
+        user = UserRepository().get_by_email(email)
+        repo = UserSessionRepository()
+        current = repo.get_by_id_and_user(current_session_id, user.id)
+        others = [repo.get_by_id_and_user(session_id, user.id) for session_id in other_session_ids]
+        assert current.is_active
+        assert all(item.is_revoked for item in others)
+
+
+def test_close_all_other_sessions_shows_blue_info_when_there_are_none(test_app, test_client):
+    email = "close-no-other-sessions@example.com"
+    signup(test_client, email=email)
+    current_session_id = session_id_for_client(test_app, test_client)
+
+    response = test_client.post("/profile/sessions/close-others", follow_redirects=True)
+    body = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "There is no other sessions to close" in body
+    assert "alert alert-info" in body
+    assert "alert alert-success" not in body
+    with test_app.app_context():
+        user = UserRepository().get_by_email(email)
+        current = UserSessionRepository().get_by_id_and_user(current_session_id, user.id)
+        assert current.is_active
 
 
 def test_summary_lists_owned_datasets_and_paginates(test_app, test_client):

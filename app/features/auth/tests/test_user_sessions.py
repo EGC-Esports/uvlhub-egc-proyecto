@@ -530,6 +530,50 @@ def test_revoke_others_keeps_current_session_only(test_app):
 
 
 @pytest.mark.service
+def test_revoke_all_excludes_the_current_token_and_keeps_other_records(test_app):
+    with _request_context(test_app):
+        from flask import session
+
+        user = UserRepository().create(email="sess-revoke-all@example.com", password="pass1234")
+        service = UserSessionService()
+        current_session = service.start(user)
+        current_token = session[SERVER_SESSION_KEY]
+        other_sessions = [
+            UserSession.from_token(token, user_id=user.id) for token in ("other-device-one", "other-device-two")
+        ]
+        db.session.add_all(other_sessions)
+        db.session.commit()
+
+        revoked_count = service.revoke_all(user, exclude_token=current_token)
+
+        assert revoked_count == 2
+        sessions = service.get_by_user(user, include_revoked=True)
+        assert {item.id for item in sessions if item.is_active} == {current_session.id}
+        assert {item.id for item in sessions if item.is_revoked} == {item.id for item in other_sessions}
+
+
+@pytest.mark.service
+def test_set_password_revokes_all_sessions_for_that_user(test_app):
+    with _request_context(test_app):
+        owner = UserRepository().create(email="sess-password-change@example.com", password="old-password")
+        other_user = UserRepository().create(email="sess-password-other@example.com", password="other-password")
+        service = UserSessionService()
+        current_session = service.start(owner)
+        other_session = UserSession.from_token("password-change-other-session", user_id=owner.id)
+        unrelated_session = UserSession.from_token("unrelated-user-session", user_id=other_user.id)
+        db.session.add_all([other_session, unrelated_session])
+        db.session.commit()
+
+        owner.set_password("new-password")
+
+        assert owner.check_password("new-password")
+        assert current_session.is_revoked
+        assert other_session.is_revoked
+        assert unrelated_session.is_active
+        db.session.commit()
+
+
+@pytest.mark.service
 def test_end_deletes_the_current_session(test_app):
     with _request_context(test_app):
         user = UserRepository().create(email="sess-end@example.com", password="pass1234")
