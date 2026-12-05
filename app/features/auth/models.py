@@ -75,7 +75,7 @@ class User(db.Model, UserMixin):
         self.password = generate_password_hash(password)
         state = sa_inspect(self)
         if state.persistent or state.detached:
-            from app.features.auth.services import UserSessionService   # Se evita importación circular con service
+            from app.features.auth.services import UserSessionService  # Se evita importación circular con service
 
             UserSessionService().revoke_all(self, commit=False)
 
