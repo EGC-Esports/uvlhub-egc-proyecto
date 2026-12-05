@@ -94,7 +94,8 @@ def test_esports_dataset_and_csv_hubfile_download_work_and_appear_in_api(test_ap
         dest_dir = tmp_path / "uploads" / f"user_{user.id}" / f"dataset_{esp_ds.id}"
         dest_dir.mkdir(parents=True, exist_ok=True)
         csv_path = dest_dir / "valorant_esports_dataset.csv"
-        csv_path.write_text("match_date;player_name\n08/01/2022 15:30;Peña\n", encoding="utf-8-sig")
+        csv_rows = "".join(f"{index};Peña {index}\n" for index in range(101))
+        csv_path.write_text(f"round;player_name\n{csv_rows}", encoding="utf-8-sig")
 
         checksum, size = calculate_checksum_and_size(str(csv_path))
         hubfile = Hubfile(
@@ -131,10 +132,24 @@ def test_esports_dataset_and_csv_hubfile_download_work_and_appear_in_api(test_ap
     assert view_payload["success"] is True
     assert "Peña" in view_payload["content"]
 
+    preview_resp = test_client.get(f"/file/preview/{hubfile_id}")
+    assert preview_resp.status_code == 200
+    preview_payload = preview_resp.get_json()
+    assert preview_payload["headers"] == ["round", "player_name"]
+    assert len(preview_payload["rows"]) == 100
+    assert preview_payload["rows"][0] == ["0", "Peña 0"]
+    assert preview_payload["has_more"] is True
+
     # 3. Página pública del dataset por DOI y portada pública
     doi_resp = test_client.get("/doi/10.1234/esports-api/")
     assert doi_resp.status_code == 200
-    assert b"Esports API Dataset" in doi_resp.data
+    doi_html = doi_resp.get_data(as_text=True)
+    assert "Esports API Dataset" in doi_html
+    assert 'id="esports-models"' in doi_html
+    assert "Esports models" in doi_html
+    assert "Export CSV" in doi_html
+    assert f"viewCsvFile('{hubfile_id}')" in doi_html
+    assert 'id="uvl-models"' not in doi_html
 
     home_resp = test_client.get("/")
     assert home_resp.status_code == 200
