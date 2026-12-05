@@ -4,13 +4,14 @@ import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import or_
 
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataset, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.hubfile.models import Hubfile
 
 
 class ExploreRepository(BaseRepository):
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataset)
 
     def filter(self, query="", sorting="newest", publication_type="any", tags=[], **kwargs):
         # Normalize and remove unwanted characters
@@ -31,14 +32,23 @@ class ExploreRepository(BaseRepository):
             filters.append(FMMetaData.tags.ilike(f"%{word}%"))
             filters.append(DSMetaData.tags.ilike(f"%{word}%"))
 
+        for word in normalized_query.split():
+            filters.append(Hubfile.name.ilike(f"%{word}%"))
+
         datasets = (
-            self.model.query.join(DataSet.ds_meta_data)
-            .join(DSMetaData.authors)
-            .join(DataSet.feature_models)
-            .join(FeatureModel.fm_meta_data)
-            .filter(or_(*filters))
+            self.model.query.join(BaseDataset.ds_meta_data)
+            .outerjoin(DSMetaData.authors)
+            .outerjoin(FeatureModel, FeatureModel.data_set_id == BaseDataset.id)
+            .outerjoin(FMMetaData, FMMetaData.id == FeatureModel.fm_meta_data_id)
+            .outerjoin(Hubfile, Hubfile.dataset_id == BaseDataset.id)
             .filter(DSMetaData.dataset_doi.isnot(None))  # Exclude datasets with empty dataset_doi
+            .filter(BaseDataset.dataset_type.in_(("uvl", "esports")))
+            .filter(or_(BaseDataset.dataset_type == "esports", FeatureModel.id.isnot(None)))
+            .distinct()
         )
+
+        if filters:
+            datasets = datasets.filter(or_(*filters))
 
         if publication_type != "any":
             matching_type = None
