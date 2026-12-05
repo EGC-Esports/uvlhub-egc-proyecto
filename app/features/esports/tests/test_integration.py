@@ -251,6 +251,9 @@ def test_esports_dataset_upload_end_to_end_creates_dataset_hubfile_and_zip_downl
     assert temp_resp.status_code == 200
     csv_filename = temp_resp.get_json()["filename"]
 
+    # The upload now also tries to publish in Zenodo (#13): keep this test local.
+    monkeypatch.setattr("app.features.zenodo.services.ZenodoService.create_new_deposition", lambda self, ds: {})
+
     create_resp = test_client.post(
         "/dataset/upload",
         data={
