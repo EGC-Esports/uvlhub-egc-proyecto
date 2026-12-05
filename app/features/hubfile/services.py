@@ -1,15 +1,20 @@
+import csv
 import os
+from itertools import islice
 
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.models import User
 from app.features.dataset.models import BaseDataset
+from app.features.esports.validators import CSV_DELIMITER
 from app.features.hubfile.models import Hubfile
 from app.features.hubfile.repositories import (
     HubfileDownloadRecordRepository,
     HubfileRepository,
     HubfileViewRecordRepository,
 )
+
+CSV_PREVIEW_MAX_ROWS = 100
 
 
 class HubfileService(BaseService):
@@ -62,6 +67,26 @@ class HubfileService(BaseService):
             return None
         with open(path, "r", encoding="utf-8") as f:
             return f.read()
+
+    def read_csv_preview(self, hubfile: Hubfile) -> dict:
+        """Read a bounded table preview for a CSV belonging to an Esports dataset."""
+        dataset = self.get_dataset_by_hubfile(hubfile)
+        if dataset is None or dataset.dataset_type != "esports" or not hubfile.name.lower().endswith(".csv"):
+            raise ValueError("CSV preview is only available for Esports CSV files.")
+
+        with open(self.get_path_by_hubfile(hubfile), "r", encoding="utf-8-sig", newline="") as csv_file:
+            reader = csv.reader(csv_file, delimiter=CSV_DELIMITER, strict=True)
+            headers = next(reader, None)
+            if headers is None:
+                raise ValueError("The CSV file is empty.")
+
+            preview_rows = list(islice(reader, CSV_PREVIEW_MAX_ROWS + 1))
+
+        return {
+            "headers": headers,
+            "rows": preview_rows[:CSV_PREVIEW_MAX_ROWS],
+            "has_more": len(preview_rows) > CSV_PREVIEW_MAX_ROWS,
+        }
 
 
 class HubfileDownloadRecordService(BaseService):
