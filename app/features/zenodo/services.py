@@ -10,7 +10,7 @@ from flask_login import current_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataset, DataSet
 from app.features.featuremodel.models import FeatureModel
 from app.features.zenodo.repositories import ZenodoRepository
 
@@ -202,10 +202,24 @@ class ZenodoService(BaseService):
         Returns:
             dict: The response in JSON format with the details of the uploaded file.
         """
-        uvl_filename = feature_model.fm_meta_data.uvl_filename
-        data = {"name": uvl_filename}
+        return self.upload_dataset_file(dataset, deposition_id, feature_model.fm_meta_data.uvl_filename, user=user)
+
+    def upload_dataset_file(self, dataset: BaseDataset, deposition_id: int, filename: str, user=None) -> dict:
+        """
+        Upload one of the files stored for a dataset of any type (UVL, CSV...) to a deposition.
+
+        Args:
+            dataset (BaseDataset): The dataset the file belongs to.
+            deposition_id (int): The ID of the deposition in Zenodo.
+            filename (str): The name of the file in the dataset's uploads folder.
+            user (User): The owner of the file; the current user when omitted.
+
+        Returns:
+            dict: The response in JSON format with the details of the uploaded file.
+        """
+        data = {"name": filename}
         user_id = current_user.id if user is None else user.id
-        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", uvl_filename)
+        file_path = os.path.join(uploads_folder_name(), f"user_{str(user_id)}", f"dataset_{dataset.id}/", filename)
 
         publish_url = f"{self.ZENODO_API_URL}/{deposition_id}/files"
         with open(file_path, "rb") as file:

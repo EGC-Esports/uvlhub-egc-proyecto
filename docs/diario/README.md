@@ -27,6 +27,7 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 | DEC-012 | [DEC-012-revocacion-sesiones-y-remember-me.md](decisiones/DEC-012-revocacion-sesiones-y-remember-me.md) | Aceptada | Revocación inmediata de sesiones (`revoked_at`) e invalidación de cookies `remember_token` mediante `<user_id>:<token>` en Flask-Login (#22) |
 | DEC-013 | [DEC-013-jerarquia-polimorfica-sti-y-hubfile-esports.md](decisiones/DEC-013-jerarquia-polimorfica-sti-y-hubfile-esports.md) | Aceptada | Jerarquía polimórfica STI en `data_set`, `Hubfile.dataset_id` con propietario único y dataset único con CSV completo en `EsportsSeeder` (#10) |
 | DEC-014 | [DEC-014-publicacion-doi-y-versionado-fakenodo.md](decisiones/DEC-014-publicacion-doi-y-versionado-fakenodo.md) | Aceptada | Publicación, DOI y versionado en fakenodo con el flujo de Zenodo (`edit`, `newversion`, ficheros bloqueados) y DOI con el prefijo de pruebas `10.5072` (#16) |
+| DEC-015 | [DEC-015-sincronizacion-zenodo-comun-a-todos-los-tipos.md](decisiones/DEC-015-sincronizacion-zenodo-comun-a-todos-los-tipos.md) | Aceptada | Una sola sincronización con Zenodo/fakenodo (`DataSetService.sync_with_zenodo` sobre `BaseDataset.files()`) para UVL y Esports, con el mismo contrato de errores que UVL (#13) |
 
 ## Cómo añadir una nueva entrada
 
