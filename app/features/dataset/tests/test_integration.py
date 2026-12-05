@@ -134,6 +134,21 @@ def test_doi_landing_page_renders_a_dataset_without_tags(test_client):
 
     assert response.status_code == 200
     assert "Untagged dataset" in body
+    assert 'id="uvl-models"' in body
+    assert "Esports models" not in body
+
+
+def test_csv_preview_rejects_uvl_files(test_client):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        dataset = _make_dataset(user_id, title="UVL dataset")
+        file_id = _attach_file(dataset, name="model.uvl").id
+
+    response = test_client.get(f"/file/preview/{file_id}")
+
+    assert response.status_code == 400
+    assert response.get_json()["success"] is False
+    assert "Esports CSV files" in response.get_json()["error"]
 
 
 def test_doi_landing_page_redirects_a_superseded_doi(test_client):
