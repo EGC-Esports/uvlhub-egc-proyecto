@@ -191,3 +191,22 @@ pytest app/features/esports/tests/test_unit.py -q
 # Pruebas de servicio e integración de Esports y regresión UVL (con MariaDB en ejecución)
 pytest app/features/esports/tests app/features/dataset/tests -m "not e2e and not load" -q
 ```
+
+## 10. Sincronización con Zenodo/fakenodo y descarga ZIP (`WI-1.6`, `#13`)
+
+Un dataset de Esports se publica y se descarga igual que uno UVL ([DEC-015](diario/decisiones/DEC-015-sincronizacion-zenodo-comun-a-todos-los-tipos.md)):
+
+1. **Sincronización (`POST /dataset/upload`):** tras guardar el dataset en local, `DataSetService.sync_with_zenodo` crea la deposición, sube cada CSV de `dataset.files()` con `ZenodoService.upload_dataset_file`, la publica y guarda el DOI. Con `ZENODO_API_URL` apuntando a fakenodo no hace falta token y el DOI tiene la forma `10.5072/fakenodo.<id>` ([DEC-014](diario/decisiones/DEC-014-publicacion-doi-y-versionado-fakenodo.md)).
+2. **Si Zenodo falla:** sin deposición, el dataset se queda en local y la subida responde `200`. Si falla después de crearla, también responde `200`, pero con el aviso «no se pudo sincronizar con Zenodo» y el `dataset_id`. En ambos casos el dataset aparece en la lista de datasets locales de `/dataset/list` y se puede descargar.
+3. **Descarga (`GET /dataset/download/<id>`):** devuelve un ZIP con la carpeta `dataset_<id>/` y los CSV tal como se subieron, los mismos ficheros (mismo checksum) que se publican en Zenodo/fakenodo, y registra la descarga en `DSDownloadRecord`.
+
+Para probarlo a mano, con la aplicación levantada y `ZENODO_API_URL=http://localhost:5000/fakenodo/api/deposit/depositions` en el `.env`:
+
+1. Inicia sesión y abre `/dataset/upload?type=esports`.
+2. Sube `app/features/esports/csv/valorant-data-example.csv`, rellena título y descripción, acepta y pulsa **Upload**.
+3. En `/dataset/list` el dataset sale entre los sincronizados con su DOI de fakenodo; desde su página se descarga el ZIP.
+
+```bash
+# Pruebas de sincronización y descarga (con MariaDB en ejecución)
+pytest app/features/dataset/tests/test_zenodo_sync.py -q
+```
