@@ -11,7 +11,7 @@ from flask import request
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import DataSet, DSMetaData, DSViewRecord
+from app.features.dataset.models import BaseDataset, DataSet, DSMetaData, DSViewRecord
 from app.features.dataset.repositories import (
     AuthorRepository,
     DataSetRepository,
@@ -210,8 +210,43 @@ class DataSetService(BaseService):
         os.remove(target)
         return {"status": "ok", "code": 200, "message": "File deleted successfully"}
 
+    def sync_with_zenodo(self, dataset: BaseDataset, current_user) -> Optional[str]:
+        """Publish a dataset of any type in Zenodo/fakenodo and store its deposition and DOI.
+
+        Creates the deposition, uploads ``dataset.files()`` (the UVL models or
+        the CSV files), publishes it and saves the DOI. Best effort, as uvlhub
+        always did: if the deposition cannot even be created, the dataset simply
+        stays local and this returns ``None``; if something fails afterwards,
+        it returns the error so the caller can warn (status "partial").
+        """
+        # Imported inside the method to avoid a circular import at module load.
+        from app.features.zenodo.services import ZenodoService
+
+        zenodo = ZenodoService()
+        try:
+            zenodo_data = zenodo.create_new_deposition(dataset) or {}
+        except Exception as exc:
+            logger.exception("Exception while creating deposition in Zenodo: %s", exc)
+            return None
+
+        if not zenodo_data.get("conceptrecid"):
+            return None
+
+        deposition_id = zenodo_data.get("id")
+        self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
+        try:
+            for file in dataset.files():
+                zenodo.upload_dataset_file(dataset, deposition_id, file.name, user=current_user)
+            zenodo.publish_deposition(deposition_id)
+            deposition_doi = zenodo.get_doi(deposition_id)
+            self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
+        except Exception as exc:
+            logger.exception("Exception while publishing dataset %s in Zenodo: %s", dataset.id, exc)
+            return str(exc)
+        return None
+
     def _upload_esports_dataset(self, form, current_user) -> dict:
-        """Persist an Esports CSV dataset locally without running UVL/Zenodo steps."""
+        """Persist an Esports CSV dataset locally and synchronise it with Zenodo/fakenodo."""
         from app.features.esports.services import EsportsService
 
         try:
@@ -223,9 +258,20 @@ class DataSetService(BaseService):
             logger.exception("Exception while creating esports dataset locally: %s", exc)
             return {"status": "error", "code": 400, "message": "No se pudo crear el dataset Esports."}
 
+        sync_error = self.sync_with_zenodo(dataset, current_user)
+
         temp_path = current_user.temp_folder()
         if os.path.isdir(temp_path):
             shutil.rmtree(temp_path)
+
+        if sync_error:
+            # The local dataset already exists; surface a 200 with a warning, as UVL does.
+            return {
+                "status": "partial",
+                "code": 200,
+                "message": f"Dataset Esports guardado, pero no se pudo sincronizar con Zenodo: {sync_error}",
+                "dataset_id": dataset.id,
+            }
 
         return {
             "status": "ok",
@@ -258,29 +304,11 @@ class DataSetService(BaseService):
             return {"status": "error", "code": 400, "message": str(exc)}
 
         # ── Push to Zenodo (best-effort: failure here is "partial") ─────
-        # Imported inside the method to avoid a circular import at module load.
-        from app.features.zenodo.services import ZenodoService
-
-        zenodo = ZenodoService()
-        zenodo_data = {}
-        try:
-            zenodo_data = zenodo.create_new_deposition(dataset) or {}
-        except Exception as exc:
-            logger.exception("Exception while creating deposition in Zenodo: %s", exc)
-
-        if zenodo_data.get("conceptrecid"):
-            deposition_id = zenodo_data.get("id")
-            self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
-            try:
-                for feature_model in dataset.feature_models:
-                    zenodo.upload_file(dataset, deposition_id, feature_model)
-                zenodo.publish_deposition(deposition_id)
-                deposition_doi = zenodo.get_doi(deposition_id)
-                self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
-            except Exception as exc:
-                msg = f"could not upload feature models to Zenodo and update DOI: {exc}"
-                # The local dataset already exists; surface a 200 with a warning.
-                return {"status": "partial", "code": 200, "message": msg}
+        sync_error = self.sync_with_zenodo(dataset, current_user)
+        if sync_error:
+            msg = f"could not upload feature models to Zenodo and update DOI: {sync_error}"
+            # The local dataset already exists; surface a 200 with a warning.
+            return {"status": "partial", "code": 200, "message": msg}
 
         # ── Clean up the user's temp folder ─────────────────────────────
         temp_path = current_user.temp_folder()
