@@ -36,6 +36,25 @@ class ShoppingCartService:
 
         self.repository.remove_dataset(user.id, dataset_id)
 
+    def get_dataset_ids(self, user=None) -> list[int]:
+        """IDs of the datasets in the current session's or a user's cart, in the order they were added.
+
+        The anonymous cart lives in the session, so it can still hold the ID of a
+        dataset deleted since then: only the ones that still exist are returned.
+        """
+        if user is not None:
+            return self.repository.get_dataset_ids(user.id)
+
+        dataset_ids = self._anonymous_dataset_ids()
+        if not dataset_ids:
+            return []
+        existing_ids = set(db.session.scalars(select(BaseDataset.id).where(BaseDataset.id.in_(dataset_ids))).all())
+        return [dataset_id for dataset_id in dataset_ids if dataset_id in existing_ids]
+
+    def count(self, user=None) -> int:
+        """Number of datasets in the current session's or a user's cart."""
+        return len(self.get_dataset_ids(user))
+
     def merge_anonymous_cart(self, user) -> None:
         """Persist the anonymous cart after login and clear it from the session."""
         dataset_ids = self._anonymous_dataset_ids()
