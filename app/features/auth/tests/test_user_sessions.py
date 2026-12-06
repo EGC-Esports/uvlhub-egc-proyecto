@@ -553,7 +553,7 @@ def test_revoke_all_excludes_the_current_token_and_keeps_other_records(test_app)
 
 
 @pytest.mark.service
-def test_set_password_revokes_all_sessions_for_that_user(test_app):
+def test_set_password_revokes_other_sessions_but_keeps_current_session(test_app):
     with _request_context(test_app):
         owner = UserRepository().create(email="sess-password-change@example.com", password="old-password")
         other_user = UserRepository().create(email="sess-password-other@example.com", password="other-password")
@@ -567,7 +567,7 @@ def test_set_password_revokes_all_sessions_for_that_user(test_app):
         owner.set_password("new-password")
 
         assert owner.check_password("new-password")
-        assert current_session.is_revoked
+        assert current_session.is_active
         assert other_session.is_revoked
         assert unrelated_session.is_active
         db.session.commit()

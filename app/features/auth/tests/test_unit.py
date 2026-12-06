@@ -31,7 +31,7 @@ def test_set_password_on_unpersisted_user_does_not_revoke_sessions(monkeypatch):
     revoked_users = []
     monkeypatch.setattr(
         UserSessionService,
-        "revoke_all",
+        "revoke_others",
         lambda self, user, **kwargs: revoked_users.append(user),
     )
     user = User(id=123, email="alice@example.com", password="old-secret")
