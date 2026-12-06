@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from app import db
@@ -119,3 +121,133 @@ def test_authenticated_cart_is_persistent_and_can_be_removed(test_client):
 
 def test_adding_unknown_dataset_returns_not_found(test_client):
     assert test_client.post("/cart/999999").status_code == 404
+
+
+# --------------------------------------------------------------------------
+# Interface (WI-6.2, #27): cart page, counter and buttons
+# --------------------------------------------------------------------------
+
+
+def _create_published_dataset(user, title, doi):
+    dataset = UVLDataset(
+        user=user,
+        ds_meta_data=DSMetaData(
+            title=title,
+            description=f"Description of {title}",
+            publication_type=PublicationType.NONE,
+            dataset_doi=doi,
+        ),
+    )
+    db.session.add(dataset)
+    db.session.commit()
+    return dataset
+
+
+def _cart_counter(body):
+    match = re.search(r'id="cart-count"[^>]*>(\d+)</span>', body)
+    assert match, "the navigation bar should show the cart counter"
+    return int(match.group(1))
+
+
+def test_add_and_remove_answer_with_the_new_state_and_the_counter(test_client):
+    with test_client.application.app_context():
+        _, dataset = _create_user_and_dataset()
+        dataset_id = dataset.id
+
+    added = test_client.post(f"/cart/{dataset_id}")
+    assert added.status_code == 200
+    assert added.get_json() == {
+        "message": "Dataset added to cart.",
+        "dataset_id": dataset_id,
+        "in_cart": True,
+        "count": 1,
+    }
+
+    removed = test_client.delete(f"/cart/{dataset_id}")
+    assert removed.status_code == 200
+    assert removed.get_json()["in_cart"] is False
+    assert removed.get_json()["count"] == 0
+
+
+def test_cart_items_lists_the_ids_in_the_order_they_were_added(test_client):
+    with test_client.application.app_context():
+        user, first = _create_user_and_dataset()
+        second = _create_published_dataset(user, "Second dataset", "10.1234/cart-second")
+        first_id, second_id = first.id, second.id
+
+    assert test_client.get("/cart/items").get_json() == {"dataset_ids": [], "count": 0}
+
+    test_client.post(f"/cart/{second_id}")
+    test_client.post(f"/cart/{first_id}")
+
+    assert test_client.get("/cart/items").get_json() == {"dataset_ids": [second_id, first_id], "count": 2}
+
+
+def test_empty_cart_page_invites_to_explore(test_client):
+    response = test_client.get("/cart")
+    body = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "0 datasets in your cart" in body
+    assert "Your cart is empty." in body
+    assert _cart_counter(body) == 0
+
+
+def test_cart_page_lists_the_datasets_with_a_remove_button(test_client):
+    with test_client.application.app_context():
+        user, _ = _create_user_and_dataset()
+        dataset = _create_published_dataset(user, "Published cart dataset", "10.1234/cart-page")
+        dataset_id = dataset.id
+
+    test_client.post(f"/cart/{dataset_id}")
+    body = test_client.get("/cart").get_data(as_text=True)
+
+    assert "1 dataset in your cart" in body
+    assert "Published cart dataset" in body
+    assert 'href="/doi/10.1234/cart-page/"' in body
+    assert f'data-cart-item="{dataset_id}"' in body
+    assert "Remove from cart" in body
+    assert _cart_counter(body) == 1
+
+
+def test_counter_shows_the_persistent_cart_after_logging_in_again(test_client):
+    with test_client.application.app_context():
+        user, dataset = _create_user_and_dataset()
+        db.session.add(CarroCompra(user_id=user.id, dataset_id=dataset.id))
+        db.session.commit()
+
+    assert _cart_counter(test_client.get("/cart").get_data(as_text=True)) == 0
+
+    login = test_client.post(
+        "/login",
+        data={"email": "cart-owner@example.com", "password": "ownerpass"},
+        follow_redirects=False,
+    )
+    assert login.status_code in (302, 303)
+
+    assert _cart_counter(test_client.get("/cart").get_data(as_text=True)) == 1
+
+
+def test_dataset_page_button_reflects_whether_the_dataset_is_in_the_cart(test_client):
+    with test_client.application.app_context():
+        user, _ = _create_user_and_dataset()
+        dataset_id = _create_published_dataset(user, "Viewed dataset", "10.1234/cart-view").id
+
+    before = test_client.get("/doi/10.1234/cart-view/").get_data(as_text=True)
+    assert 'id="dataset-cart-button"' in before
+    assert 'data-in-cart="false"' in before
+    assert "Add to cart" in before
+
+    test_client.post(f"/cart/{dataset_id}")
+
+    after = test_client.get("/doi/10.1234/cart-view/").get_data(as_text=True)
+    assert 'data-in-cart="true"' in after
+    assert "Remove from cart" in after
+    assert _cart_counter(after) == 1
+
+
+def test_cart_link_is_in_the_navigation(test_client):
+    body = test_client.get("/cart").get_data(as_text=True)
+
+    assert 'id="cart-link"' in body
+    assert 'href="/cart"' in body
