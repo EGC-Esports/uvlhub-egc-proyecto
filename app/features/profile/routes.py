@@ -142,7 +142,7 @@ def close_other_sessions():
     if closed_count:
         flash(f"Closed {closed_count} other session(s).", "success")
     else:
-        flash("There is no other sessions to close", "info")
+        flash("There are no other sessions to close", "info")
     return redirect(url_for("profile.my_profile"))
 
 

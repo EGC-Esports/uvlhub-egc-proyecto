@@ -160,7 +160,7 @@ def test_close_all_other_sessions_shows_blue_info_when_there_are_none(test_app, 
     body = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "There is no other sessions to close" in body
+    assert "There are no other sessions to close" in body
     assert "alert alert-info" in body
     assert "alert alert-success" not in body
     with test_app.app_context():
