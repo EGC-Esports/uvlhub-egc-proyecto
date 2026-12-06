@@ -51,6 +51,14 @@ class ShoppingCartService:
         existing_ids = set(db.session.scalars(select(BaseDataset.id).where(BaseDataset.id.in_(dataset_ids))).all())
         return [dataset_id for dataset_id in dataset_ids if dataset_id in existing_ids]
 
+    def get_datasets(self, user=None) -> list[BaseDataset]:
+        """Datasets in the current session's or a user's cart, in the order they were added."""
+        dataset_ids = self.get_dataset_ids(user)
+        if not dataset_ids:
+            return []
+        by_id = {dataset.id: dataset for dataset in BaseDataset.query.filter(BaseDataset.id.in_(dataset_ids)).all()}
+        return [by_id[dataset_id] for dataset_id in dataset_ids if dataset_id in by_id]
+
     def count(self, user=None) -> int:
         """Number of datasets in the current session's or a user's cart."""
         return len(self.get_dataset_ids(user))
