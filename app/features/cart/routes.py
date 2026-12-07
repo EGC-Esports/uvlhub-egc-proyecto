@@ -1,10 +1,19 @@
-from flask import abort, jsonify, render_template
+import os
+import tempfile
+import uuid
+from zipfile import ZipFile
+
+from flask import abort, jsonify, make_response, render_template, request, send_from_directory
 from flask_login import current_user
 
 from app.features.cart import cart_bp
 from app.features.cart.services import ShoppingCartService
+from app.features.dataset.services import DataSetService
+from app.features.hubfile.services import HubfileDownloadRecordService
 
 cart_service = ShoppingCartService()
+dataset_service = DataSetService()
+hubfile_download_record_service = HubfileDownloadRecordService()
 
 
 def _current_cart_user():
@@ -27,6 +36,31 @@ def _cart_state(message: str, dataset_id: int, in_cart: bool):
 def view_cart():
     datasets = cart_service.get_datasets(_current_cart_user())
     return render_template("cart/index.html", datasets=datasets)
+
+
+@cart_bp.route("/cart/download", methods=["GET"])
+def download_cart():
+    datasets = cart_service.get_datasets(_current_cart_user())
+    tmp_dir = tempfile.mkdtemp()
+    zip_name = "datasets.zip"
+    zip_path = os.path.join(tmp_dir, zip_name)
+
+    cookie = request.cookies.get("file_download_cookie") or str(uuid.uuid4())
+    with ZipFile(zip_path, "w") as archive:
+        for dataset in datasets:
+            dataset_tmp_dir, dataset_zip_name = dataset_service.build_download_archive(dataset)
+            dataset_zip_path = os.path.join(dataset_tmp_dir, dataset_zip_name)
+            with ZipFile(dataset_zip_path, "r") as dataset_archive:
+                for member in dataset_archive.infolist():
+                    archive.writestr(member, dataset_archive.read(member.filename))
+
+            for hubfile in dataset.files():
+                hubfile_download_record_service.record_download(current_user, hubfile.id, cookie)
+
+    response = make_response(send_from_directory(tmp_dir, zip_name, as_attachment=True, mimetype="application/zip"))
+    if not request.cookies.get("file_download_cookie"):
+        response.set_cookie("file_download_cookie", cookie, max_age=60 * 60 * 24 * 365 * 2)
+    return response
 
 
 @cart_bp.route("/cart/items", methods=["GET"])
