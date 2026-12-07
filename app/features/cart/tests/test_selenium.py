@@ -12,6 +12,10 @@ session cookie) starts empty. The test that logs in uses the seeded
 leaves the shared database as it found it.
 """
 
+import base64
+from io import BytesIO
+from zipfile import ZipFile
+
 import pytest
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -23,11 +27,17 @@ pytestmark = pytest.mark.e2e
 
 DATASET_TITLE = "Sample dataset 1"
 DATASET_DOI = "10.1234/dataset1"
+DATASET_TWO_DOI = "10.1234/dataset2"
+DATASET_FILES = [
+    {"file1.uvl", "file2.uvl", "file3.uvl"},
+    {"file4.uvl", "file5.uvl", "file6.uvl"},
+]
 USER_EMAIL = "user2@example.com"
 USER_PASSWORD = "1234"
 
 CART_COUNTER = (By.ID, "cart-count")
 DATASET_PAGE_BUTTON = (By.ID, "dataset-cart-button")
+CART_DOWNLOAD_BUTTON = (By.ID, "cart-download-button")
 
 
 def wait_for_counter(driver, count):
@@ -85,6 +95,65 @@ def test_navigation_shows_the_cart_link_and_an_empty_counter():
         assert driver.find_elements(By.CSS_SELECTOR, "[data-cart-item]") == []
     finally:
         close_driver(driver)
+
+
+def test_download_models_downloads_every_dataset_in_the_cart():
+    driver = initialize_driver()
+    host = get_host_for_selenium_testing()
+    try:
+        empty_cart(driver, host)
+
+        for index, doi in enumerate((DATASET_DOI, DATASET_TWO_DOI), start=1):
+            driver.get(f"{host}/doi/{doi}/")
+            wait_for_button_state(driver, DATASET_PAGE_BUTTON, in_cart=False)
+            driver.find_element(*DATASET_PAGE_BUTTON).click()
+            wait_for_counter(driver, index)
+
+        driver.get(f"{host}/cart")
+        download_button = WebDriverWait(driver, 15).until(EC.element_to_be_clickable(CART_DOWNLOAD_BUTTON))
+        assert "Download models" in download_button.text
+        assert download_button.get_attribute("href").endswith("/cart/download")
+        download_button.click()
+
+        WebDriverWait(driver, 15).until(lambda browser: browser.get_cookie("file_download_cookie") is not None)
+
+        download = driver.execute_async_script("""
+            const done = arguments[arguments.length - 1];
+            fetch('/cart/items')
+                .then(response => response.json())
+                .then(cart => fetch('/cart/download').then(async response => {
+                    const reader = new FileReader();
+                    reader.onload = () => done({
+                        datasetIds: cart.dataset_ids,
+                        status: response.status,
+                        contentType: response.headers.get('Content-Type'),
+                        contentDisposition: response.headers.get('Content-Disposition'),
+                        archive: reader.result.split(',')[1]
+                    });
+                    reader.onerror = () => done({error: 'Could not read the downloaded archive'});
+                    reader.readAsDataURL(await response.blob());
+                }))
+                .catch(error => done({error: String(error)}));
+            """)
+
+        assert "error" not in download
+        assert download["status"] == 200
+        assert download["contentType"] == "application/zip"
+        assert "filename=datasets.zip" in download["contentDisposition"]
+        assert len(download["datasetIds"]) == len(DATASET_FILES)
+
+        with ZipFile(BytesIO(base64.b64decode(download["archive"]))) as archive:
+            expected_files = {
+                f"dataset_{dataset_id}/{filename}"
+                for dataset_id, filenames in zip(download["datasetIds"], DATASET_FILES)
+                for filename in filenames
+            }
+            assert set(archive.namelist()) == expected_files
+    finally:
+        try:
+            empty_cart(driver, host)
+        finally:
+            close_driver(driver)
 
 
 def test_add_from_explore_remove_from_dataset_page_and_from_the_cart_page():
