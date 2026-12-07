@@ -51,6 +51,12 @@ COPY migrations/ ./migrations
 # under app/features/ is loaded, whatever the environment declares.
 COPY pyproject.toml .
 
+# rosemary, so render_entrypoint.sh can reset and seed preproduction when
+# PREPROD_RESET_AND_SEED is true (DEC-018). Its dependencies are already in
+# requirements.txt, and with PYTHONPATH=/workspace "python -m rosemary" finds
+# it here. Production uses this image too but never sets that variable.
+COPY rosemary/src/rosemary ./rosemary
+
 # Copy requirements.txt into the working directory /workspace
 COPY requirements.txt .
 

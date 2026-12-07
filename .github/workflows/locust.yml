@@ -24,8 +24,9 @@
 #   * LOCUST_MAX_P95_MS (opcional): límite del percentil 95 en ms cuando no se
 #     pasa max_p95_ms. Fijarlo a partir de una primera ejecución de referencia.
 #
-# Preproducción tiene que estar sembrada (rosemary db:seed): los locustfiles
-# entran con user1@example.com y recorren los datasets sembrados.
+# Los locustfiles entran con user1@example.com y recorren los datasets
+# sembrados. Preproducción se resetea y se siembra en cada arranque si su
+# servicio de Render tiene PREPROD_RESET_AND_SEED=true (render_entrypoint.sh).
 # ----------------------------------------------------------------------------
 
 name: Locust
