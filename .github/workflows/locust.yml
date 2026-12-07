@@ -1,15 +1,31 @@
 # ----------------------------------------------------------------------------
 # Locust
-# Pruebas de carga en modo headless contra la aplicación arrancada en el runner.
+# Pruebas de carga en modo headless contra el servicio de preproducción
+# (Render), no contra una copia de la aplicación arrancada en el runner
+# (DEC-018, issue #38). El runner solo genera la carga; quien responde es la
+# aplicación desplegada, con su gunicorn, su base de datos y su infraestructura.
+# Antes, la app, MariaDB y Locust se repartían la CPU del mismo runner y los
+# números medían el runner, no la aplicación.
+#
 # Se lanza a mano desde la pestaña Actions (Run workflow) y deploy-prod.yml la
-# llama antes de cada despliegue en producción, es decir, en cada release.
+# llama antes de cada despliegue en producción. Preproducción sigue a trunk y
+# main sale de trunk, así que el código que se va a desplegar ya está ahí.
 #
 # Sin feature, carga todos los locustfile.py de app/features/*/tests a través
-# del bootstrap de splent_framework, igual que `rosemary locust`.
+# del bootstrap de splent_framework, igual que `rosemary locust`. Junto a ellos
+# se carga tests/locust_thresholds.py, que decide si la prueba pasa:
+#   * porcentaje de peticiones fallidas por debajo de max_fail_ratio (1 %);
+#   * percentil 95 por debajo de max_p95_ms, si se ha fijado (0 = sin límite).
+# El informe HTML y los CSV quedan como artefacto "locust-report".
 #
-# Locust termina con error si alguna petición falla (respuesta 4xx/5xx o
-# excepción), y entonces el workflow queda en rojo. El informe HTML y los CSV
-# quedan como artefacto "locust-report".
+# Variables (Settings → Secrets and variables → Actions → Variables, a nivel de
+# repositorio, no del environment "preproduction": este job no despliega nada):
+#   * PREPROD_URL: URL pública de preproducción. Obligatoria.
+#   * LOCUST_MAX_P95_MS (opcional): límite del percentil 95 en ms cuando no se
+#     pasa max_p95_ms. Fijarlo a partir de una primera ejecución de referencia.
+#
+# Preproducción tiene que estar sembrada (rosemary db:seed): los locustfiles
+# entran con user1@example.com y recorren los datasets sembrados.
 # ----------------------------------------------------------------------------
 
 name: Locust
@@ -33,6 +49,14 @@ on:
         description: Feature concreta (vacío = todas), p. ej. auth
         type: string
         required: false
+      max_fail_ratio:
+        description: Proporción máxima de peticiones fallidas (0-1)
+        type: string
+        default: '0.01'
+      max_p95_ms:
+        description: Percentil 95 máximo en ms (vacío = variable LOCUST_MAX_P95_MS; 0 = sin límite)
+        type: string
+        required: false
   workflow_call:
     inputs:
       users:
@@ -47,46 +71,33 @@ on:
       feature:
         type: string
         required: false
+      max_fail_ratio:
+        type: string
+        default: '0.01'
+      max_p95_ms:
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   load:
-    name: Pruebas de carga
+    name: Pruebas de carga (preproducción)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     env:
+      TARGET_URL: ${{ vars.PREPROD_URL }}
       USERS: ${{ inputs.users }}
       SPAWN_RATE: ${{ inputs.spawn_rate }}
       RUN_TIME: ${{ inputs.run_time }}
       FEATURE: ${{ inputs.feature }}
+      LOCUST_MAX_FAIL_RATIO: ${{ inputs.max_fail_ratio }}
+      LOCUST_MAX_P95: ${{ inputs.max_p95_ms || vars.LOCUST_MAX_P95_MS || '0' }}
+      # El bootstrap de splent_framework busca los locustfiles relativos a esta
+      # carpeta; vacía = la raíz del repositorio.
       WORKING_DIR: ''
-      FLASK_ENV: development
-      MARIADB_ROOT_PASSWORD: uvlhub_root_password
-      MARIADB_DATABASE: uvlhubdb
-      MARIADB_TEST_DATABASE: uvlhubdb_test
-      MARIADB_USER: uvlhub_user
-      MARIADB_PASSWORD: uvlhub_password
-      MARIADB_HOSTNAME: 127.0.0.1
-      MARIADB_PORT: 3306
-
-    services:
-      mariadb:
-        image: mariadb:12.0.2
-        env:
-          MARIADB_ROOT_PASSWORD: ${{ env.MARIADB_ROOT_PASSWORD }}
-          MARIADB_DATABASE: ${{ env.MARIADB_DATABASE }}
-          MARIADB_USER: ${{ env.MARIADB_USER }}
-          MARIADB_PASSWORD: ${{ env.MARIADB_PASSWORD }}
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mariadb-admin ping -u root -p$MARIADB_ROOT_PASSWORD"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
 
     steps:
       - name: Checkout
@@ -94,9 +105,16 @@ jobs:
 
       - name: Validar los parámetros
         run: |
+          if [ -z "$TARGET_URL" ]; then
+            echo "::error::Falta la variable de repositorio PREPROD_URL (URL pública de preproducción)."
+            exit 1
+          fi
+          [[ "$TARGET_URL" =~ ^https?://[^[:space:]]+$ ]] || { echo "::error::PREPROD_URL debe ser una URL http(s)"; exit 1; }
           [[ "$USERS" =~ ^[0-9]+$ ]] || { echo "::error::users debe ser un número"; exit 1; }
           [[ "$SPAWN_RATE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::spawn_rate debe ser un número"; exit 1; }
           [[ "$RUN_TIME" =~ ^[0-9]+[smh]$ ]] || { echo "::error::run_time debe ser como 30s, 1m o 1h"; exit 1; }
+          [[ "$LOCUST_MAX_FAIL_RATIO" =~ ^(0(\.[0-9]+)?|1(\.0+)?)$ ]] || { echo "::error::max_fail_ratio debe estar entre 0 y 1"; exit 1; }
+          [[ "$LOCUST_MAX_P95" =~ ^[0-9]+$ ]] || { echo "::error::max_p95_ms debe ser un número de milisegundos"; exit 1; }
           if [ -n "$FEATURE" ]; then
             if [[ ! "$FEATURE" =~ ^[a-z0-9_]+$ ]] || [ ! -f "app/features/$FEATURE/tests/locustfile.py" ]; then
               echo "::error::La feature «$FEATURE» no existe o no tiene tests/locustfile.py"
@@ -107,8 +125,21 @@ jobs:
       - name: Preparar Python
         uses: ./.github/actions/setup-python
 
-      - name: Arrancar la aplicación
-        uses: ./.github/actions/start-app
+      # Si el plan de Render duerme el servicio cuando no tiene tráfico, la
+      # primera petición puede tardar casi un minuto en despertarlo. Se espera
+      # aquí a que responda para que ese arranque no cuente como fallos ni
+      # dispare el percentil 95.
+      - name: Despertar preproducción
+        run: |
+          for _ in $(seq 1 36); do
+            if curl -sf -o /dev/null --max-time 20 "$TARGET_URL/"; then
+              echo "Preproducción responde en $TARGET_URL"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Preproducción no responde en $TARGET_URL tras 3 minutos"
+          exit 1
 
       - name: Ejecutar Locust
         run: |
@@ -118,9 +149,11 @@ jobs:
             locustfile=$(python -c "from splent_framework.bootstraps import locustfile_bootstrap as m; print(m.__file__)")
           fi
           echo "Locustfile: $locustfile"
-          locust -f "$locustfile" --headless \
+          echo "Umbrales: fallos <= $LOCUST_MAX_FAIL_RATIO, p95 <= $LOCUST_MAX_P95 ms (0 = sin límite)"
+          # --host pisa el host que fija cada clase HttpUser en su locustfile.
+          locust -f "$locustfile,tests/locust_thresholds.py" --headless \
             --users "$USERS" --spawn-rate "$SPAWN_RATE" --run-time "$RUN_TIME" \
-            --host http://localhost:5000 \
+            --host "$TARGET_URL" \
             --html locust-report.html --csv locust --only-summary
 
       - name: Resumen de la carga
@@ -129,7 +162,12 @@ jobs:
           [ -f locust_stats.csv ] || exit 0
           python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
           import csv, os
-          print(f"### Locust: {os.environ['USERS']} usuarios durante {os.environ['RUN_TIME']}\n")
+          p95_limit = os.environ["LOCUST_MAX_P95"]
+          print(f"### Locust: {os.environ['USERS']} usuarios durante {os.environ['RUN_TIME']} contra preproducción\n")
+          print(
+              f"Umbrales: fallos ≤ {float(os.environ['LOCUST_MAX_FAIL_RATIO']):.0%}, "
+              f"p95 ≤ {p95_limit + ' ms' if p95_limit != '0' else 'sin límite'}\n"
+          )
           print("| Petición | Nº | Fallos | Mediana (ms) | p95 (ms) | Peticiones/s |")
           print("| --- | ---: | ---: | ---: | ---: | ---: |")
           with open("locust_stats.csv", newline="") as fh:
@@ -149,6 +187,5 @@ jobs:
           path: |
             locust-report.html
             locust_*.csv
-            flask.log
           if-no-files-found: ignore
           retention-days: 30

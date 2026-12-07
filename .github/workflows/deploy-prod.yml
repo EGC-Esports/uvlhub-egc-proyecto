@@ -4,9 +4,10 @@
 # solo avanza en las releases (git merge --ff-only trunk), así que cada push a
 # main es una entrega y se despliega sola, sin esperar a nadie.
 #
-# Antes de desplegar pasan las pruebas (tests.yml) y las de carga (locust.yml)
-# sobre el mismo commit. Si alguna falla, no se despliega. El tag vX.Y.Z que
-# acompaña al push lo recoge release.yml, que crea la GitHub Release.
+# Antes de desplegar pasan las pruebas (tests.yml) sobre el mismo commit y las
+# de carga (locust.yml) contra preproducción, que ya tiene ese código porque
+# main sale de trunk (DEC-018). Si alguna falla, no se despliega. El tag vX.Y.Z
+# que acompaña al push lo recoge release.yml, que crea la GitHub Release.
 #
 # La imagen no se sube a ningún registro y no hacen falta credenciales de Docker.
 # tests.yml la construye con Dockerfile.render para comprobar que compila; si
