@@ -25,7 +25,7 @@ Guía central de trabajo, normativa de configuración, entorno de desarrollo, da
 | [`docs/devcontainer.md`](devcontainer.md) | Configuración, arranque y uso diario del entorno de desarrollo en Dev Container |
 | [`docs/dataset-valorant.md`](dataset-valorant.md) | Origen, esquema de 24 columnas, generación y carga inicial del dataset CSV de Valorant |
 | `docs/arquitectura/` | Decisiones de arquitectura y algoritmos: [acoplamiento UVL / BaseDataset (`WI-1.1`)](arquitectura/wi-1.1-acoplamiento-uvl-basedataset.md), [justificación técnica de FakeNode y enlaces dinámicos (`WI-2.4`)](arquitectura/wi-2-fakenodo-justificacion-y-enlaces.md) y [recomendaciones de datasets y fórmula (`WI-5.1` / `WI-5.2`)](arquitectura/wi-5.1-algoritmo-recomendaciones.md) |
-| [`docs/arquitectura/wi-carrito-datasets.md`](arquitectura/wi-carrito-datasets.md) | Persistencia y operaciones de carrito para usuarios anónimos y autenticados |
+| [`docs/arquitectura/wi-6.1-carrito-datasets.md`](arquitectura/wi-6.1-carrito-datasets.md) | Carrito de datasets: persistencia para usuarios anónimos y autenticados (`WI-6.1`) e interfaz con página, contador y botones (`WI-6.2`) |
 | [`docs/diario/`](diario/README.md) | Diario del equipo: índice en `README.md`, actas en `actas/` (`AAAA-MM-DD-tema.md` y `acta-fundacional.md`) y decisiones en `decisiones/` (`DEC-XXX-titulo.md`) |
 | [`docs/plantillas/`](plantillas/) | Plantillas reutilizables ([`acta.md`](plantillas/acta.md), [`decision.md`](plantillas/decision.md) e [`issue.md`](plantillas/issue.md)) para nuevas entradas del diario e issues |
 

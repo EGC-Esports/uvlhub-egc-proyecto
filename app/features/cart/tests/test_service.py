@@ -81,3 +81,29 @@ def test_merge_persists_only_new_valid_entries_and_clears_session(test_app, clea
                 existing_dataset.id,
                 new_dataset.id,
             }
+
+
+def test_get_dataset_ids_and_count_read_the_users_persistent_cart(test_app, clean_database):
+    with test_app.app_context():
+        user, dataset = _create_user_and_dataset()
+        service = ShoppingCartService()
+
+        assert service.get_dataset_ids(user) == []
+        assert service.count(user) == 0
+
+        service.add_dataset(dataset.id, user)
+
+        assert service.get_dataset_ids(user) == [dataset.id]
+        assert service.count(user) == 1
+
+
+def test_anonymous_cart_reading_skips_datasets_that_no_longer_exist(test_app, clean_database):
+    with test_app.app_context():
+        _, dataset = _create_user_and_dataset()
+        service = ShoppingCartService()
+
+        with test_app.test_request_context("/"):
+            session[ANONYMOUS_CART_SESSION_KEY] = [999999, dataset.id]
+
+            assert service.get_dataset_ids() == [dataset.id]
+            assert service.count() == 1

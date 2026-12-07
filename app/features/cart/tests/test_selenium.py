@@ -1,0 +1,159 @@
+"""Browser-driven end-to-end tests for the cart interface (WI-6.2, #27).
+
+Runs against the live app and the selenium grid started by
+``docker compose -f docker/docker-compose.dev.yml up``, so it uses the
+seeded development database. Run with::
+
+    rosemary test cart --e2e
+
+Every test starts from a new browser, so the anonymous cart (kept in the
+session cookie) starts empty. The test that logs in uses the seeded
+``user2@example.com`` and empties its persistent cart before and after, so it
+leaves the shared database as it found it.
+"""
+
+import pytest
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+
+from tests.selenium_support import close_driver, get_host_for_selenium_testing, initialize_driver
+
+pytestmark = pytest.mark.e2e
+
+DATASET_TITLE = "Sample dataset 1"
+DATASET_DOI = "10.1234/dataset1"
+USER_EMAIL = "user2@example.com"
+USER_PASSWORD = "1234"
+
+CART_COUNTER = (By.ID, "cart-count")
+DATASET_PAGE_BUTTON = (By.ID, "dataset-cart-button")
+
+
+def wait_for_counter(driver, count):
+    WebDriverWait(driver, 15).until(EC.text_to_be_present_in_element(CART_COUNTER, str(count)))
+    assert driver.find_element(*CART_COUNTER).text.strip() == str(count)
+
+
+def wait_for_button_state(driver, locator, in_cart):
+    expected = "true" if in_cart else "false"
+    WebDriverWait(driver, 15).until(EC.text_to_be_present_in_element_attribute(locator, "data-in-cart", expected))
+    label = "Remove from cart" if in_cart else "Add to cart"
+    assert driver.find_element(*locator).text.strip() == label
+
+
+def explore_card_button(driver, title):
+    """The cart button of the explore card whose title is ``title``."""
+    WebDriverWait(driver, 20).until(
+        EC.presence_of_element_located((By.XPATH, f'//div[@id="results"]//h3/a[normalize-space()="{title}"]'))
+    )
+    card = driver.find_element(
+        By.XPATH, f'//div[@id="results"]//div[@class="card"][.//h3/a[normalize-space()="{title}"]]'
+    )
+    return card.find_element(By.CSS_SELECTOR, "[data-cart-toggle]")
+
+
+def empty_cart(driver, host):
+    """Remove every dataset of the current cart through the JSON endpoints."""
+    driver.get(f"{host}/cart")
+    driver.execute_async_script("""
+        const done = arguments[arguments.length - 1];
+        fetch('/cart/items')
+            .then(response => response.json())
+            .then(data => Promise.all(data.dataset_ids.map(id => fetch(`/cart/${id}`, {method: 'DELETE'}))))
+            .then(() => done(true), () => done(false));
+        """)
+
+
+def log_in(driver, host):
+    driver.get(f"{host}/login")
+    driver.find_element(By.NAME, "email").send_keys(USER_EMAIL)
+    driver.find_element(By.NAME, "password").send_keys(USER_PASSWORD)
+    driver.find_element(By.ID, "submit").click()
+    WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, 'a[href="/logout"]')))
+
+
+def test_navigation_shows_the_cart_link_and_an_empty_counter():
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+        driver.get(f"{host}/cart")
+
+        wait_for_counter(driver, 0)
+        assert driver.find_element(By.ID, "cart-link").get_attribute("href").endswith("/cart")
+        assert driver.find_element(By.ID, "cart-empty").is_displayed()
+        assert driver.find_elements(By.CSS_SELECTOR, "[data-cart-item]") == []
+    finally:
+        close_driver(driver)
+
+
+def test_add_from_explore_remove_from_dataset_page_and_from_the_cart_page():
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+
+        # Explore: add the dataset from its card.
+        driver.get(f"{host}/explore")
+        button = explore_card_button(driver, DATASET_TITLE)
+        assert button.text.strip() == "Add to cart"
+        button.click()
+        wait_for_counter(driver, 1)
+        assert explore_card_button(driver, DATASET_TITLE).text.strip() == "Remove from cart"
+
+        # Dataset page: it shows as already in the cart; remove it and add it back.
+        driver.get(f"{host}/doi/{DATASET_DOI}/")
+        wait_for_button_state(driver, DATASET_PAGE_BUTTON, in_cart=True)
+        wait_for_counter(driver, 1)
+        driver.find_element(*DATASET_PAGE_BUTTON).click()
+        wait_for_button_state(driver, DATASET_PAGE_BUTTON, in_cart=False)
+        wait_for_counter(driver, 0)
+        driver.find_element(*DATASET_PAGE_BUTTON).click()
+        wait_for_button_state(driver, DATASET_PAGE_BUTTON, in_cart=True)
+        wait_for_counter(driver, 1)
+
+        # Cart page: it is listed and removing it empties the cart.
+        driver.find_element(By.ID, "cart-link").click()
+        WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, "[data-cart-item]")))
+        items = driver.find_elements(By.CSS_SELECTOR, "[data-cart-item]")
+        assert len(items) == 1
+        assert DATASET_TITLE in items[0].text
+        assert driver.find_element(By.ID, "cart-summary").text.strip() == "1 dataset in your cart"
+
+        items[0].find_element(By.CSS_SELECTOR, "[data-cart-toggle]").click()
+        WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.ID, "cart-empty")))
+        wait_for_counter(driver, 0)
+        assert driver.find_elements(By.CSS_SELECTOR, "[data-cart-item]") == []
+        assert driver.find_element(By.ID, "cart-summary").text.strip() == "0 datasets in your cart"
+    finally:
+        close_driver(driver)
+
+
+def test_anonymous_cart_is_kept_after_logging_in():
+    """The clicks happen before logging in on purpose.
+
+    After a login with the seeded password, Chrome opens its leaked-password
+    bubble and the next click on the page only dismisses it. So the test adds
+    as a visitor, logs in, and from then on only reads (and cleans up through
+    fetch, which the bubble does not block).
+    """
+    driver = initialize_driver()
+    host = get_host_for_selenium_testing()
+    try:
+        driver.get(f"{host}/doi/{DATASET_DOI}/")
+        wait_for_button_state(driver, DATASET_PAGE_BUTTON, in_cart=False)
+        driver.find_element(*DATASET_PAGE_BUTTON).click()
+        wait_for_counter(driver, 1)
+
+        log_in(driver, host)
+
+        driver.get(f"{host}/cart")
+        WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.CSS_SELECTOR, "[data-cart-item]")))
+        items = driver.find_elements(By.CSS_SELECTOR, "[data-cart-item]")
+        assert any(DATASET_TITLE in item.text for item in items)
+        # The counter shows the persistent cart, which now holds the merged dataset.
+        wait_for_counter(driver, len(items))
+    finally:
+        try:
+            empty_cart(driver, host)
+        finally:
+            close_driver(driver)

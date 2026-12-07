@@ -57,3 +57,22 @@ def test_add_datasets_skips_existing_entries(test_app, clean_database):
 
         assert added == []
         assert CarroCompra.query.filter_by(user_id=user.id, dataset_id=dataset.id).count() == 1
+
+
+def test_get_dataset_ids_returns_only_the_users_entries_in_insertion_order(test_app, clean_database):
+    with test_app.app_context():
+        user, first_dataset = _create_user_and_dataset()
+        second_dataset = DataSetRepository().create(
+            user_id=user.id,
+            ds_meta_data_id=DSMetaDataRepository()
+            .create(title="Second dataset", description="Another one", publication_type=PublicationType.NONE)
+            .id,
+        )
+        other_user = UserRepository().create(email="other-reader@example.com", password="secret")
+        repository = ShoppingCartRepository()
+        repository.add_dataset(user.id, second_dataset.id)
+        repository.add_dataset(user.id, first_dataset.id)
+        repository.add_dataset(other_user.id, first_dataset.id)
+
+        assert repository.get_dataset_ids(user.id) == [second_dataset.id, first_dataset.id]
+        assert repository.get_dataset_ids(other_user.id) == [first_dataset.id]

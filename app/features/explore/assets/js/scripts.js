@@ -140,6 +140,7 @@ function send_query() {
                                             <a href="/dataset/download/${dataset.id}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
                                                 Download (${dataset.total_size_in_human_format})
                                             </a>
+                                            ${typeof cart_button_html === 'function' ? cart_button_html(dataset.id) : ''}
                                         </div>
 
 

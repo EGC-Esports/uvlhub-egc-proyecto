@@ -32,6 +32,14 @@ class ShoppingCartRepository(BaseRepository):
             self.session.commit()
         return entries
 
+    def get_dataset_ids(self, user_id: int) -> list[int]:
+        """IDs of the datasets in a user's cart, in the order they were added."""
+        return list(
+            self.session.scalars(
+                select(self.model.dataset_id).where(self.model.user_id == user_id).order_by(self.model.id)
+            ).all()
+        )
+
     def remove_dataset(self, user_id: int, dataset_id: int) -> int:
         deleted = self.model.query.filter_by(user_id=user_id, dataset_id=dataset_id).delete(synchronize_session=False)
         self.session.commit()
