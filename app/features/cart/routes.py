@@ -8,7 +8,7 @@ from flask_login import current_user
 
 from app.features.cart import cart_bp
 from app.features.cart.services import ShoppingCartService
-from app.features.dataset.services import DataSetService
+from app.features.dataset.services import DataSetService, SizeService
 from app.features.hubfile.services import HubfileDownloadRecordService
 
 cart_service = ShoppingCartService()
@@ -35,7 +35,12 @@ def _cart_state(message: str, dataset_id: int, in_cart: bool):
 @cart_bp.route("/cart", methods=["GET"])
 def view_cart():
     datasets = cart_service.get_datasets(_current_cart_user())
-    return render_template("cart/index.html", datasets=datasets)
+    total_size = sum(dataset.get_file_total_size() for dataset in datasets)
+    return render_template(
+        "cart/index.html",
+        datasets=datasets,
+        total_size_for_human=SizeService().get_human_readable_size(total_size),
+    )
 
 
 @cart_bp.route("/cart/download", methods=["GET"])
