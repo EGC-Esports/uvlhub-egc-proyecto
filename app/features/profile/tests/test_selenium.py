@@ -188,8 +188,9 @@ def test_summary_dataset_titles_link_to_their_own_dataset_page():
 
 def test_user_can_close_another_session_and_all_other_sessions_without_closing_current():
     current_driver = initialize_driver()
-    other_driver = initialize_driver()
+    other_driver = None
     try:
+        other_driver = initialize_driver()
         host = get_host_for_selenium_testing()
         email = f"session-actions-{uuid.uuid4().hex[:12]}@example.com"
         password = "sessionpass"
@@ -252,7 +253,8 @@ def test_user_can_close_another_session_and_all_other_sessions_without_closing_c
         assert current_driver.find_element(By.CSS_SELECTOR, "#user-sessions-table").text.count("Current session") == 1
         current_driver.get(f"{host}/logout")
     finally:
-        close_driver(other_driver)
+        if other_driver is not None:
+            close_driver(other_driver)
         close_driver(current_driver)
 
 
