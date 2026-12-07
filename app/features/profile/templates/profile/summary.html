@@ -163,7 +163,7 @@
         <div class="col-12">
             <div class="card shadow-sm">
                 <div class="card-body">
-                    <table class="table table-hover">
+                    <table class="table table-hover" id="user-datasets-table">
                         <thead class="table-light">
                             <tr>
                                 <th>Title</th>
@@ -235,6 +235,56 @@
         No datasets found
     </div>
     {% endif %}
+
+<h1 class="h3 mb-3 mt-4">User sessions</h1>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <table class="table table-hover" id="user-sessions-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th scope="col">User agent</th>
+                            <th scope="col">Created at</th>
+                            <th scope="col">Last activity at</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for user_session in user_sessions %}
+                        <tr data-session-id="{{ user_session.id }}">
+                            <td>{{ user_session.user_agent or "Unknown" }}</td>
+                            <td>{{ user_session.created_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                            <td>{{ user_session.last_activity_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                            <td class="text-end">
+                                {% if current_session and user_session.id == current_session.id %}
+                                    <span class="btn btn-primary btn-sm disabled" aria-current="true">Current session</span>
+                                {% else %}
+                                    <form method="POST" action="{{ url_for('profile.close_session', session_id=user_session.id) }}" class="d-inline">
+                                        {{ session_action_form.hidden_tag() }}
+                                        <button type="submit" class="btn btn-danger btn-sm">Close session</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4">No active sessions.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <form method="POST" action="{{ url_for('profile.close_other_sessions') }}" id="close-other-sessions-form">
+                    {{ session_action_form.hidden_tag() }}
+                    <button type="submit" class="btn btn-danger" id="close-other-sessions-button">
+                        Close all other sessions
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 
 {% endblock %}
 

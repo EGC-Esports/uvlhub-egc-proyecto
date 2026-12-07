@@ -364,6 +364,8 @@ class UserSessionService(BaseService):
             return None
         user_session.touch(ip_address=self._client_ip())
         self._commit()
+        if has_request_context():
+            setattr(g, REQUEST_ACTIVE_SESSION_KEY, user_session)
         return user_session
 
     def revoke(self, user_session: UserSession, *, commit: bool = True) -> None:

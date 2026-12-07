@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import pyotp
 from flask_login import UserMixin
 from sqlalchemy import false
+from sqlalchemy import inspect as sa_inspect
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db
@@ -83,6 +84,11 @@ class User(db.Model, UserMixin):
 
     def set_password(self, password):
         self.password = generate_password_hash(password)
+        state = sa_inspect(self)
+        if state.persistent or state.detached:
+            from app.features.auth.services import UserSessionService  # Se evita importación circular con service
+
+            UserSessionService().revoke_others(self, commit=False)
 
     def check_password(self, password):
         return check_password_hash(self.password, password)

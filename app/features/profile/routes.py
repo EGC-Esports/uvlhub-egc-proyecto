@@ -1,8 +1,8 @@
-from flask import abort, flash, make_response, redirect, render_template, request, url_for
+from flask import abort, flash, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from splent_framework.utils.form_helpers import form_error, form_success
 
-from app.features.auth.services import AuthenticationService, TwoFactorService
+from app.features.auth.services import SERVER_SESSION_KEY, AuthenticationService, TwoFactorService, UserSessionService
 from app.features.profile import profile_bp
 from app.features.profile.forms import TwoFactorActionForm, TwoFactorCodeForm, UserProfileForm
 from app.features.profile.qr import generate_qr_data_uri
@@ -10,6 +10,7 @@ from app.features.profile.services import UserProfileService
 
 authentication_service = AuthenticationService()
 two_factor_service = TwoFactorService()
+user_session_service = UserSessionService()
 user_profile_service = UserProfileService()
 
 
@@ -36,6 +37,8 @@ def _render_profile_summary(
     status_code: int = 200,
 ):
     summary = user_profile_service.summary_for_user(current_user.id, page)
+    user_sessions = user_session_service.get_by_user(current_user)
+    current_session = user_session_service.current(current_user)
     two_factor_enabled = bool(current_user.two_factor_enabled)
     two_factor_pending = not two_factor_enabled and bool(current_user.totp_secret)
 
@@ -60,6 +63,9 @@ def _render_profile_summary(
             totp_manual_secret=totp_manual_secret,
             recovery_codes=recovery_codes,
             remaining_recovery_codes=remaining_recovery_codes,
+            user_sessions=user_sessions,
+            current_session=current_session,
+            session_action_form=TwoFactorActionForm(),
             setup_form=TwoFactorActionForm(),
             cancel_form=TwoFactorActionForm(),
             enable_form=enable_form or TwoFactorCodeForm(),
@@ -97,6 +103,47 @@ def edit_profile():
 def my_profile():
     page = request.args.get("page", 1, type=int)
     return _render_profile_summary(page=page)
+
+
+@profile_bp.route("/profile/sessions/<int:session_id>/close", methods=["POST"])
+@login_required
+def close_session(session_id: int):
+    form = TwoFactorActionForm()
+    if not form.validate_on_submit():
+        abort(400)
+
+    active_session = user_session_service.current(current_user)
+    if active_session is None:
+        flash("Could not verify the current session. No sessions were closed.", "error")
+    elif active_session.id == session_id:
+        flash("The current session cannot be closed here. Use log out instead.", "error")
+    elif user_session_service.revoke_by_id(current_user, session_id):
+        flash("Session closed.", "success")
+    else:
+        flash("Session not found or already closed.", "error")
+
+    return redirect(url_for("profile.my_profile"))
+
+
+@profile_bp.route("/profile/sessions/close-others", methods=["POST"])
+@login_required
+def close_other_sessions():
+    form = TwoFactorActionForm()
+    if not form.validate_on_submit():
+        abort(400)
+
+    active_session = user_session_service.current(current_user)
+    current_token = session.get(SERVER_SESSION_KEY)
+    if active_session is None or not current_token:
+        flash("Could not verify the current session. No sessions were closed.", "error")
+        return redirect(url_for("profile.my_profile"))
+
+    closed_count = user_session_service.revoke_all(current_user, exclude_token=current_token)
+    if closed_count:
+        flash(f"Closed {closed_count} other session(s).", "success")
+    else:
+        flash("There are no other sessions to close", "info")
+    return redirect(url_for("profile.my_profile"))
 
 
 @profile_bp.route("/profile/2fa/setup", methods=["POST"])
