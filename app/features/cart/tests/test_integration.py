@@ -194,6 +194,7 @@ def test_empty_cart_page_invites_to_explore(test_client):
     assert response.status_code == 200
     assert "0 datasets in your cart" in body
     assert "Your cart is empty." in body
+    assert 'id="cart-download-button"' not in body
     assert _cart_counter(body) == 0
 
 
@@ -201,6 +202,17 @@ def test_cart_page_lists_the_datasets_with_a_remove_button(test_client):
     with test_client.application.app_context():
         user, _ = _create_user_and_dataset()
         dataset = _create_published_dataset(user, "Published cart dataset", "10.1234/cart-page")
+        feature_model = FeatureModel(
+            data_set_id=dataset.id,
+            fm_meta_data=FMMetaData(
+                uvl_filename="cart-model.uvl",
+                title="Cart model",
+                description="A model in the cart dataset",
+                publication_type=PublicationType.NONE,
+            ),
+        )
+        db.session.add(Hubfile(name="cart-model.uvl", checksum="checksum", size=2048, feature_model=feature_model))
+        db.session.commit()
         dataset_id = dataset.id
 
     test_client.post(f"/cart/{dataset_id}")
@@ -211,6 +223,9 @@ def test_cart_page_lists_the_datasets_with_a_remove_button(test_client):
     assert 'href="/doi/10.1234/cart-page/"' in body
     assert f'data-cart-item="{dataset_id}"' in body
     assert "Remove from cart" in body
+    assert 'href="/cart/download"' in body
+    assert 'id="cart-download-button"' in body
+    assert "Download models (2.0 KB)" in body
     assert _cart_counter(body) == 1
 
 
