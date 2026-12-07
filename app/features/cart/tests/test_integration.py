@@ -1,4 +1,6 @@
+from io import BytesIO
 import re
+from zipfile import ZipFile
 
 import pytest
 
@@ -7,6 +9,8 @@ from app.features.auth.models import User
 from app.features.cart.models import CarroCompra
 from app.features.cart.services import ANONYMOUS_CART_SESSION_KEY
 from app.features.dataset.models import DSMetaData, PublicationType, UVLDataset
+from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.hubfile.models import Hubfile, HubfileDownloadRecord
 
 pytestmark = pytest.mark.integration
 
@@ -251,3 +255,58 @@ def test_cart_link_is_in_the_navigation(test_client):
 
     assert 'id="cart-link"' in body
     assert 'href="/cart"' in body
+
+
+def test_cart_download_returns_all_dataset_folders_and_records_file_downloads(test_client, monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    with test_client.application.app_context():
+        user, first_dataset = _create_user_and_dataset()
+        second_dataset = _create_published_dataset(user, "Second download dataset", "10.1234/cart-download-2")
+        datasets = [first_dataset, second_dataset]
+        hubfiles = []
+        for index, dataset in enumerate(datasets):
+            feature_model = FeatureModel(
+                data_set_id=dataset.id,
+                fm_meta_data=FMMetaData(
+                    uvl_filename=f"model-{index}.uvl",
+                    title=f"Model {index}",
+                    description="A model in the cart",
+                    publication_type=PublicationType.NONE,
+                ),
+            )
+            hubfile = Hubfile(
+                name=f"model-{index}.uvl",
+                checksum=f"checksum-{index}",
+                size=18,
+                feature_model=feature_model,
+            )
+            db.session.add(hubfile)
+            hubfiles.append(hubfile)
+        db.session.commit()
+        dataset_ids = [dataset.id for dataset in datasets]
+        hubfile_ids = [hubfile.id for hubfile in hubfiles]
+
+        for dataset, hubfile in zip(datasets, hubfiles):
+            upload_dir = tmp_path / "uploads" / f"user_{user.id}" / f"dataset_{dataset.id}"
+            upload_dir.mkdir(parents=True)
+            (upload_dir / hubfile.name).write_text(hubfile.name, encoding="utf-8")
+
+    for dataset_id in dataset_ids:
+        assert test_client.post(f"/cart/{dataset_id}").status_code == 200
+
+    response = test_client.get("/cart/download")
+    assert response.status_code == 200
+    assert "filename=datasets.zip" in response.headers["Content-Disposition"]
+    assert "file_download_cookie=" in response.headers.get("Set-Cookie", "")
+    with ZipFile(BytesIO(response.data)) as archive:
+        expected_paths = {f"dataset_{dataset_id}/model-{index}.uvl" for index, dataset_id in enumerate(dataset_ids)}
+        assert set(archive.namelist()) == expected_paths
+        for index, dataset_id in enumerate(dataset_ids):
+            assert archive.read(f"dataset_{dataset_id}/model-{index}.uvl") == f"model-{index}.uvl".encode()
+
+    test_client.get("/cart/download")
+    with test_client.application.app_context():
+        records = HubfileDownloadRecord.query.filter(HubfileDownloadRecord.file_id.in_(hubfile_ids)).all()
+        assert len(records) == len(hubfile_ids)
+        assert {record.file_id for record in records} == set(hubfile_ids)
+        assert len({record.download_cookie for record in records}) == 1

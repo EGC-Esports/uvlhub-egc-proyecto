@@ -1,13 +1,17 @@
 """Unit tests for cart service operations without a database."""
 
+from http.cookies import SimpleCookie
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock
+from zipfile import ZipFile
 
 import pytest
 from flask import Flask, session
 from sqlalchemy.exc import OperationalError
 
 import app.features.cart as cart_feature
+import app.features.cart.routes as cart_routes
 import app.features.cart.services as cart_services
 from app.features.cart.services import ANONYMOUS_CART_SESSION_KEY, ShoppingCartService
 
@@ -95,3 +99,42 @@ def test_template_context_gives_the_counter_and_the_ids(monkeypatch):
     monkeypatch.setattr(cart_feature, "current_user", SimpleNamespace(is_authenticated=False))
 
     assert cart_feature.cart_template_context() == {"cart_count": 2, "cart_dataset_ids": [4, 2]}
+
+
+def test_download_cart_combines_dataset_archives_and_records_files(monkeypatch, tmp_path):
+    dataset_id = 12
+    hubfile = SimpleNamespace(id=34)
+    dataset = SimpleNamespace(id=dataset_id, files=lambda: [hubfile])
+    archive_dir = tmp_path / "source"
+    archive_dir.mkdir()
+    dataset_archive_path = archive_dir / f"dataset_{dataset_id}.zip"
+    with ZipFile(dataset_archive_path, "w") as archive:
+        archive.writestr(f"dataset_{dataset_id}/model.uvl", "features\n\tRoot\n")
+
+    anonymous_user = SimpleNamespace(is_authenticated=False)
+    cart_mock = Mock()
+    cart_mock.get_datasets.return_value = [dataset]
+    record_mock = Mock()
+    monkeypatch.setattr(cart_routes, "cart_service", cart_mock)
+    monkeypatch.setattr(
+        cart_routes,
+        "dataset_service",
+        SimpleNamespace(build_download_archive=Mock(return_value=(str(archive_dir), dataset_archive_path.name))),
+    )
+    monkeypatch.setattr(cart_routes, "hubfile_download_record_service", record_mock)
+    monkeypatch.setattr(cart_routes, "current_user", anonymous_user)
+
+    app = Flask(__name__)
+    with app.test_request_context("/cart/download"):
+        response = cart_routes.download_cart()
+
+    assert response.status_code == 200
+    assert response.headers["Content-Disposition"].endswith("filename=datasets.zip")
+    assert "file_download_cookie=" in response.headers["Set-Cookie"]
+    response.direct_passthrough = False
+    with ZipFile(BytesIO(response.get_data())) as archive:
+        assert archive.namelist() == [f"dataset_{dataset_id}/model.uvl"]
+        assert archive.read(f"dataset_{dataset_id}/model.uvl") == b"features\n\tRoot\n"
+    cart_mock.get_datasets.assert_called_once_with(None)
+    cookie = SimpleCookie(response.headers["Set-Cookie"])["file_download_cookie"].value
+    record_mock.record_download.assert_called_once_with(anonymous_user, hubfile.id, cookie)
