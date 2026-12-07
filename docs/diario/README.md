@@ -30,6 +30,7 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 | DEC-015 | [DEC-015-sincronizacion-zenodo-comun-a-todos-los-tipos.md](decisiones/DEC-015-sincronizacion-zenodo-comun-a-todos-los-tipos.md) | Aceptada | Una sola sincronización con Zenodo/fakenodo (`DataSetService.sync_with_zenodo` sobre `BaseDataset.files()`) para UVL y Esports, con el mismo contrato de errores que UVL (#13) |
 | DEC-016 | [DEC-016-operaciones-de-cerrar-sesion-no-afectan-a-sesion-actual.md](decisiones/DEC-016-operaciones-de-cerrar-sesion-no-afectan-a-sesion-actual.md) | Aceptada | Las acciones de cierre desde la vista de perfil excluyen la sesión actual; para cerrarla se utiliza «Log out» (#23) |
 | DEC-017 | [DEC-017-no-listar-IP-del-dispositivo-en-lista-de-sesiones.md](decisiones/DEC-017-no-listar-IP-del-dispositivo-en-lista-de-sesiones.md) | Aceptada | La lista de sesiones del perfil no muestra la IP del dispositivo para evitar exponer este dato sensible (#23) |
+| DEC-018 | [DEC-018-pruebas-de-carga-contra-preproduccion.md](decisiones/DEC-018-pruebas-de-carga-contra-preproduccion.md) | Aceptada | Locust se lanza desde el runner contra preproducción (Render), no contra la app arrancada en el runner, con umbrales de fallos (1 %) y de percentil 95 (#38) |
 
 ## Cómo añadir una nueva entrada
 

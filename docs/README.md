@@ -255,7 +255,7 @@ Todas las nuevas issues del repositorio siguen los modelos definidos en [`docs/p
   - Prueba de regresión por cada bug corregido.
   - Análisis de calidad y cobertura con `SonarCloud` (`sonar-project.properties`).
 - **CI/CD en el repositorio (`.github/workflows/`):**
-  - Actualmente están configurados: `branch-name.yml`, `commits.yml`, `lint.yml`, `tests.yml` (en `trunk` y ramas de tarea, exigiendo un mínimo de cobertura del 60 % mediante `COVERAGE_MIN: 60`), `selenium.yml` (`trunk` y manual), `locust.yml` (manual), `sonar.yml` (tras `Tests` en `trunk`), `deploy-preprod.yml` (tras `Tests` en `trunk`), `deploy-prod.yml` (`main`, que ejecuta `tests.yml` y `locust.yml` antes de desplegar en producción), `release.yml` (tags `vX.Y.Z`) y `cleanup-branches.yml` (`trunk`).
+  - Actualmente están configurados: `branch-name.yml`, `commits.yml`, `lint.yml`, `tests.yml` (en `trunk` y ramas de tarea, exigiendo un mínimo de cobertura del 60 % mediante `COVERAGE_MIN: 60`), `selenium.yml` (`trunk` y manual), `locust.yml` (manual, contra preproducción), `sonar.yml` (tras `Tests` en `trunk`), `deploy-preprod.yml` (tras `Tests` en `trunk`), `deploy-prod.yml` (`main`, que ejecuta `tests.yml` y `locust.yml` antes de desplegar en producción; las pruebas de carga se lanzan contra preproducción, ver DEC-018), `release.yml` (tags `vX.Y.Z`) y `cleanup-branches.yml` (`trunk`).
   - **Pendiente respecto a DEC-005:** crear las plantillas de issues en `.github/ISSUE_TEMPLATE/`.
 - **Entornos y secretos:** despliegue de `trunk` en preproducción y releases de `main` en producción; credenciales únicamente en **GitHub Secrets**; entorno común de desarrollo documentado en [devcontainer.md](devcontainer.md).
 

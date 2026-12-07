@@ -76,7 +76,7 @@ Antes de crear nada, se revisarán los workflows que ya trae el fork de UVLHub p
 | `lint.yml` | push a cualquier rama | El mismo lint que el hook `pre-commit` |
 | `tests.yml` | push a `trunk`, a las ramas de tarea y a `main` | pytest con MariaDB como servicio, cobertura con un mínimo (`--cov-fail-under`) e informe de cobertura como artefacto |
 | `selenium.yml` | push a `trunk` y ejecución manual (`workflow_dispatch`) | Pruebas de interfaz. Son lentas, por eso no se lanzan en cada rama |
-| `locust.yml` | ejecución manual y antes de cada release | Pruebas de carga de las partes críticas |
+| `locust.yml` | ejecución manual y antes de cada release | Pruebas de carga de las partes críticas contra preproducción ([DEC-018](./DEC-018-pruebas-de-carga-contra-preproduccion.md)) |
 | `sonar.yml` | push a `trunk` | Análisis de calidad con SonarCloud |
 | `deploy-preprod.yml` | push a `trunk`, solo si `tests.yml` termina bien (`workflow_run`) | Despliegue en preproducción |
 | `release.yml` | push de un tag `v*.*.*` | Ejecuta las pruebas, construye la imagen Docker, crea la GitHub Release con notas generadas a partir de los commits y despliega en producción |
