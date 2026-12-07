@@ -89,7 +89,10 @@ jobs:
 
       - name: Arrancar el navegador (Selenium standalone)
         run: |
+          # The profile session-management test needs two concurrent sessions.
           docker run -d --name selenium --network host --shm-size=2g \
+            --env SE_NODE_MAX_SESSIONS=2 \
+            --env SE_NODE_OVERRIDE_MAX_SESSIONS=true \
             "selenium/standalone-${SELENIUM_BROWSER}:${SELENIUM_IMAGE_TAG}"
 
       - name: Preparar Python
