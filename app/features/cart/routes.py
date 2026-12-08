@@ -9,11 +9,12 @@ from flask_login import current_user
 
 from app.features.cart import cart_bp
 from app.features.cart.services import ShoppingCartService
-from app.features.dataset.services import DataSetService, SizeService
+from app.features.dataset.services import DataSetService, DSDownloadRecordService, SizeService
 from app.features.hubfile.services import HubfileDownloadRecordService
 
 cart_service = ShoppingCartService()
 dataset_service = DataSetService()
+dataset_download_record_service = DSDownloadRecordService()
 hubfile_download_record_service = HubfileDownloadRecordService()
 
 
@@ -62,6 +63,8 @@ def download_cart():
                         archive.writestr(member, dataset_archive.read(member.filename))
             finally:
                 shutil.rmtree(dataset_tmp_dir)
+
+            dataset_download_record_service.record_download(current_user, dataset.id, cookie)
 
             for hubfile in dataset.files():
                 hubfile_download_record_service.record_download(current_user, hubfile.id, cookie)
