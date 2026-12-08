@@ -115,12 +115,14 @@ def test_download_cart_combines_dataset_archives_and_records_files(monkeypatch, 
     cart_mock = Mock()
     cart_mock.get_datasets.return_value = [dataset]
     record_mock = Mock()
+    dataset_record_mock = Mock()
     monkeypatch.setattr(cart_routes, "cart_service", cart_mock)
     monkeypatch.setattr(
         cart_routes,
         "dataset_service",
         SimpleNamespace(build_download_archive=Mock(return_value=(str(archive_dir), dataset_archive_path.name))),
     )
+    monkeypatch.setattr(cart_routes, "dataset_download_record_service", dataset_record_mock)
     monkeypatch.setattr(cart_routes, "hubfile_download_record_service", record_mock)
     monkeypatch.setattr(cart_routes, "current_user", anonymous_user)
 
@@ -138,4 +140,5 @@ def test_download_cart_combines_dataset_archives_and_records_files(monkeypatch, 
     assert not archive_dir.exists()
     cart_mock.get_datasets.assert_called_once_with(None)
     cookie = SimpleCookie(response.headers["Set-Cookie"])["file_download_cookie"].value
+    dataset_record_mock.record_download.assert_called_once_with(anonymous_user, dataset_id, cookie)
     record_mock.record_download.assert_called_once_with(anonymous_user, hubfile.id, cookie)

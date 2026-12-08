@@ -8,7 +8,7 @@ from app import db
 from app.features.auth.models import User
 from app.features.cart.models import CarroCompra
 from app.features.cart.services import ANONYMOUS_CART_SESSION_KEY
-from app.features.dataset.models import DSMetaData, PublicationType, UVLDataset
+from app.features.dataset.models import DSDownloadRecord, DSMetaData, PublicationType, UVLDataset
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord
 
@@ -321,6 +321,11 @@ def test_cart_download_returns_all_dataset_folders_and_records_file_downloads(te
 
     test_client.get("/cart/download")
     with test_client.application.app_context():
+        dataset_records = DSDownloadRecord.query.filter(DSDownloadRecord.dataset_id.in_(dataset_ids)).all()
+        assert len(dataset_records) == len(dataset_ids)
+        assert {record.dataset_id for record in dataset_records} == set(dataset_ids)
+        assert len({record.download_cookie for record in dataset_records}) == 1
+
         records = HubfileDownloadRecord.query.filter(HubfileDownloadRecord.file_id.in_(hubfile_ids)).all()
         assert len(records) == len(hubfile_ids)
         assert {record.file_id for record in records} == set(hubfile_ids)
