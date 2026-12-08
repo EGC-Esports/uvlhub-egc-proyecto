@@ -1,5 +1,5 @@
-from io import BytesIO
 import re
+from io import BytesIO
 from zipfile import ZipFile
 
 import pytest
