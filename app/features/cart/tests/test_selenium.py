@@ -60,7 +60,13 @@ def explore_card_button(driver, title):
     card = driver.find_element(
         By.XPATH, f'//div[@id="results"]//div[@class="card"][.//h3/a[normalize-space()="{title}"]]'
     )
-    return card.find_element(By.CSS_SELECTOR, "[data-cart-toggle]")
+    button = card.find_element(By.CSS_SELECTOR, "[data-cart-toggle]")
+    # The results live in their own scrollable column and the card may sit
+    # below the fold (newer datasets, such as the seeded Esports one, come
+    # first), so bring it to the middle of the view before anyone clicks it.
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
+    WebDriverWait(driver, 15).until(EC.element_to_be_clickable(button))
+    return button
 
 
 def empty_cart(driver, host):
