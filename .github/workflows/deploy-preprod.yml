@@ -17,6 +17,11 @@
 #     que sigue la rama trunk (Settings → Deploy Hook en Render).
 #   * PREPROD_URL (variable, opcional): URL pública, se enlaza desde el run.
 # En Render conviene desactivar el Auto-Deploy, para que solo despliegue la CI.
+#
+# En el servicio de Render (Environment, no en GitHub) se define además
+# PREPROD_RESET_AND_SEED=true: render_entrypoint.sh resetea y siembra la base de
+# datos en cada arranque, para las pruebas de carga (DEC-018). Nunca en el
+# servicio de producción, que usa la misma imagen.
 # ----------------------------------------------------------------------------
 
 name: Despliegue en preproducción

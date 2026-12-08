@@ -3,9 +3,9 @@
 # ---------------------------------------------------------------------------
 # Creative Commons CC BY 4.0 - David Romero - Diverso Lab
 # ---------------------------------------------------------------------------
-# This script is licensed under the Creative Commons Attribution 4.0 
-# International License. You are free to share and adapt the material 
-# as long as appropriate credit is given, a link to the license is provided, 
+# This script is licensed under the Creative Commons Attribution 4.0
+# International License. You are free to share and adapt the material
+# as long as appropriate credit is given, a link to the license is provided,
 # and you indicate if changes were made.
 #
 # For more details, visit:
@@ -30,7 +30,7 @@ fi
 
 # Check if the database is empty
 if [ $(mariadb -u $MARIADB_USER -p$MARIADB_PASSWORD -h $MARIADB_HOSTNAME -P $MARIADB_PORT -D $MARIADB_DATABASE -sse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$MARIADB_DATABASE';") -eq 0 ]; then
- 
+
     echo "Empty database, migrating..."
 
     # Get the latest migration revision
@@ -47,7 +47,7 @@ else
 
     # Get the current revision to avoid duplicate stamp
     CURRENT_REVISION=$(mariadb -u $MARIADB_USER -p$MARIADB_PASSWORD -h $MARIADB_HOSTNAME -P $MARIADB_PORT -D $MARIADB_DATABASE -sse "SELECT version_num FROM alembic_version LIMIT 1;")
-    
+
     if [ -z "$CURRENT_REVISION" ]; then
         # If no current revision, stamp with the latest revision
         flask db stamp head
@@ -55,6 +55,29 @@ else
 
     # Run the migration process to apply all database schema changes
     flask db upgrade
+fi
+
+# ---------------------------------------------------------------------------
+# Preproduction only: wipe and reseed on every boot (DEC-018, issue #38).
+#
+# !!! NEVER set PREPROD_RESET_AND_SEED in the production service. !!!
+# Production runs this same image and entrypoint; with the variable set it
+# would delete every row and every uploaded file on each deploy.
+#
+# Why on every boot and not once: the seeders write UVL/CSV files to uploads/
+# next to the rows, and Render's disk is wiped on each deploy and, on the free
+# plan, whenever the service spins down. Seeding from outside, or only once,
+# leaves rows pointing at files that no longer exist. Reseeding here keeps both
+# in step, and gives the load tests the same data on every run (seeded users,
+# datasets and DOIs) without the accounts earlier runs signed up.
+#
+# A failed seed does not stop the boot: db:seed reports the error and the app
+# still starts, so the failure shows up in the logs and in the load tests.
+# ---------------------------------------------------------------------------
+if [ "${PREPROD_RESET_AND_SEED:-false}" = "true" ]; then
+    echo "PREPROD_RESET_AND_SEED=true: resetting and seeding the database..."
+    python -m rosemary db:seed --reset -y \
+        || echo "WARNING: seeding preproduction failed, starting the app anyway"
 fi
 
 # Start the application using Gunicorn, binding it to port 80
