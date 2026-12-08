@@ -61,12 +61,27 @@ def explore_card_button(driver, title):
         By.XPATH, f'//div[@id="results"]//div[@class="card"][.//h3/a[normalize-space()="{title}"]]'
     )
     button = card.find_element(By.CSS_SELECTOR, "[data-cart-toggle]")
-    # The results live in their own scrollable column and the card may sit
-    # below the fold (newer datasets, such as the seeded Esports one, come
-    # first), so bring it to the middle of the view before anyone clicks it.
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
+    # The card may sit below the fold (newer datasets, such as the seeded
+    # Esports one, come first). Bootstrap sets "scroll-behavior: smooth" on
+    # <html>, so a plain scrollIntoView (and chromedriver's own one before a
+    # click) only starts an animation and the click lands where the button
+    # used to be. Jump instantly and wait until the button is really on screen.
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});", button)
+    WebDriverWait(driver, 15).until(lambda browser: button_in_viewport(browser, button))
     WebDriverWait(driver, 15).until(EC.element_to_be_clickable(button))
     return button
+
+
+def button_in_viewport(driver, element):
+    """Whether ``element`` is fully inside the visible part of the window."""
+    return driver.execute_script(
+        """
+        const rect = arguments[0].getBoundingClientRect();
+        return rect.top >= 0 && rect.left >= 0
+            && rect.bottom <= window.innerHeight && rect.right <= window.innerWidth;
+        """,
+        element,
+    )
 
 
 def empty_cart(driver, host):
