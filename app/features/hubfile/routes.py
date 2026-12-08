@@ -1,3 +1,4 @@
+import csv
 import uuid
 
 from flask import jsonify, make_response, request, send_from_directory
@@ -42,6 +43,26 @@ def view_file(file_id):
     hubfile_view_record_service.record_view(current_user, file_id, cookie)
 
     resp = jsonify({"success": True, "content": content})
+    if not request.cookies.get("view_cookie"):
+        resp = make_response(resp)
+        resp.set_cookie("view_cookie", cookie, max_age=60 * 60 * 24 * 365 * 2)
+    return resp
+
+
+@hubfile_bp.route("/file/preview/<int:file_id>", methods=["GET"])
+def preview_csv_file(file_id):
+    hubfile = hubfile_service.get_or_404(file_id)
+    try:
+        preview = hubfile_service.read_csv_preview(hubfile)
+    except FileNotFoundError:
+        return jsonify({"success": False, "error": "File not found"}), 404
+    except (csv.Error, UnicodeDecodeError, ValueError) as error:
+        return jsonify({"success": False, "error": str(error)}), 400
+
+    cookie = request.cookies.get("view_cookie") or str(uuid.uuid4())
+    hubfile_view_record_service.record_view(current_user, file_id, cookie)
+
+    resp = jsonify({"success": True, **preview})
     if not request.cookies.get("view_cookie"):
         resp = make_response(resp)
         resp.set_cookie("view_cookie", cookie, max_age=60 * 60 * 24 * 365 * 2)

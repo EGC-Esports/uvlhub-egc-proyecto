@@ -270,7 +270,8 @@
 
     <div class="col-xl-4 col-lg-12 col-md-12 col-sm-12">
 
-        <div class="list-group">
+        {% if dataset.dataset_type == "uvl" %}
+        <div class="list-group" id="uvl-models">
 
             <div class="list-group-item">
 
@@ -362,6 +363,38 @@
                 {% endfor %}
             {% endfor %}
         </div>
+        {% elif dataset.dataset_type == "esports" %}
+        <div class="list-group" id="esports-models">
+                <div class="list-group-item">
+                    <div class="row">
+                        <div class="col-12 d-flex justify-content-between align-items-center">
+                            <h4 style="margin-bottom: 0px">Esports models</h4>
+                            <h4 style="margin-bottom: 0px;"><span class="badge bg-dark">{{ dataset.get_files_count() }}</span></h4>
+                        </div>
+                    </div>
+                </div>
+
+                {% for file in dataset.csv_files %}
+                <div class="list-group-item">
+                    <div class="row">
+                        <div class="col-8">
+                            <i data-feather="file"></i> {{ file.name }}
+                            <br>
+                            <small class="text-muted">({{ file.get_formatted_size() }})</small>
+                        </div>
+                        <div class="col-12 d-flex justify-content-end align-items-center gap-1 flex-nowrap">
+                            <button onclick="viewCsvFile('{{ file.id }}')" class="btn btn-outline-secondary btn-sm" style="border-radius: 5px;">
+                                <i data-feather="eye"></i> View
+                            </button>
+                            <a href="{{ url_for('hubfile.download_file', file_id=file.id) }}" class="btn btn-primary btn-sm" style="border-radius: 5px;">
+                                <i data-feather="download"></i> Export CSV
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+        </div>
+        {% endif %}
 
 
 
@@ -386,13 +419,13 @@
     <div class="modal-dialog modal-lg" style="height: 80vh; display: flex; align-items: center;">
         <div class="modal-content" style="height: 80vh;">
             <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
-                <h5 class="modal-title" id="fileViewerModalLabel">Feature model view</h5>
+                <h5 class="modal-title" id="fileViewerModalLabel">File preview</h5>
                 <div>
                     <a href="#" class="btn btn-outline-primary btn-sm" id="downloadButton"
-                        style="margin-right: 5px; margin-bottom: 5px; border-radius: 5px;">
+                        title="Download file" aria-label="Download file" style="margin-right: 5px; margin-bottom: 5px; border-radius: 5px;">
                         <i data-feather="download"></i>
                     </a>
-                    <button onclick="copyToClipboard()" class="btn btn-outline-secondary btn-sm"
+                    <button id="copyFileButton" onclick="copyToClipboard()" class="btn btn-outline-secondary btn-sm"
                         style="margin-right: 5px; margin-bottom: 5px; border-radius: 5px;">
                         <i data-feather="copy"></i>
                     </button>
@@ -401,7 +434,8 @@
             </div>
             <div class="modal-body" style="overflow-y: auto; height: calc(100vh - 50px);">
                 <pre id="fileContent" style="height: 100%; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word; background-color: #f5f5f5; padding: 20px; border-radius: 5px; border: 1px solid #ccc;"></pre>
-
+                <div id="csvPreviewNotice" class="small text-muted mb-2" hidden></div>
+                <div id="csvTableContainer" class="table-responsive" hidden></div>
             </div>
         </div>
     </div>
@@ -416,19 +450,95 @@
         feather.replace();
     });
 
-    var currentFileId;
-
     function viewFile(fileId) {
         fetch(`/file/view/${fileId}`)
-            .then(response => response.json())
+            .then(response => response.json().then(data => {
+                if (!response.ok || !data.success) {
+                    throw new Error(data.error || 'Could not load file.');
+                }
+                return data;
+            }))
             .then(data => {
-                document.getElementById('fileContent').textContent = data.content;
-                currentFileId = fileId;
-                document.getElementById('downloadButton').href = `/file/download/${fileId}`;
-                var modal = new bootstrap.Modal(document.getElementById('fileViewerModal'));
-                modal.show();
+                showFilePreview(fileId, data.content);
             })
-            .catch(error => console.error('Error loading file:', error));
+            .catch(showFilePreviewError);
+    }
+
+    function viewCsvFile(fileId) {
+        fetch(`/file/preview/${fileId}`)
+            .then(response => response.json().then(data => {
+                if (!response.ok || !data.success) {
+                    throw new Error(data.error || 'Could not load CSV preview.');
+                }
+                return data;
+            }))
+            .then(data => showCsvPreview(fileId, data))
+            .catch(showFilePreviewError);
+    }
+
+    function prepareFilePreview(fileId, isCsv) {
+        const downloadButton = document.getElementById('downloadButton');
+        downloadButton.href = `/file/download/${fileId}`;
+        downloadButton.hidden = !fileId;
+        document.getElementById('fileContent').hidden = isCsv;
+        document.getElementById('csvTableContainer').hidden = !isCsv;
+        document.getElementById('csvPreviewNotice').hidden = !isCsv;
+        document.getElementById('copyFileButton').hidden = isCsv;
+        document.getElementById('fileViewerModalLabel').textContent = isCsv ? 'CSV table preview' : 'Feature model view';
+    }
+
+    function showFilePreview(fileId, content) {
+        prepareFilePreview(fileId, false);
+        document.getElementById('fileContent').textContent = content;
+        document.getElementById('csvTableContainer').replaceChildren();
+        openFilePreviewModal();
+    }
+
+    function showCsvPreview(fileId, preview) {
+        prepareFilePreview(fileId, true);
+        const table = document.createElement('table');
+        table.className = 'table table-sm table-striped table-bordered mb-0';
+        const head = document.createElement('thead');
+        const headerRow = document.createElement('tr');
+        preview.headers.forEach(value => {
+            const cell = document.createElement('th');
+            cell.scope = 'col';
+            cell.textContent = value;
+            headerRow.appendChild(cell);
+        });
+        head.appendChild(headerRow);
+        table.appendChild(head);
+
+        const body = document.createElement('tbody');
+        preview.rows.forEach(row => {
+            const tableRow = document.createElement('tr');
+            row.forEach(value => {
+                const cell = document.createElement('td');
+                cell.textContent = value;
+                tableRow.appendChild(cell);
+            });
+            body.appendChild(tableRow);
+        });
+        table.appendChild(body);
+        document.getElementById('csvTableContainer').replaceChildren(table);
+
+        const notice = document.getElementById('csvPreviewNotice');
+        notice.textContent = preview.has_more
+            ? `Showing the first ${preview.rows.length} rows. Export the CSV to access the complete file.`
+            : `${preview.rows.length} rows`;
+        openFilePreviewModal();
+    }
+
+    function showFilePreviewError(error) {
+        prepareFilePreview('', false);
+        document.getElementById('fileViewerModalLabel').textContent = 'File preview unavailable';
+        document.getElementById('fileContent').textContent = `Unable to load file preview: ${error.message}`;
+        openFilePreviewModal();
+    }
+
+    function openFilePreviewModal() {
+        var modal = new bootstrap.Modal(document.getElementById('fileViewerModal'));
+        modal.show();
     }
 
     function showLoading() {

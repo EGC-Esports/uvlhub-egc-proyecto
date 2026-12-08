@@ -7,7 +7,9 @@ import pytest
 from app import db
 from app.features.auth.models import User
 from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.esports.models import EsportsDataset
 from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.hubfile.models import Hubfile
 
 pytestmark = pytest.mark.integration
 
@@ -92,6 +94,46 @@ def test_search_returns_only_the_matching_datasets(test_app, test_client):
     assert [dataset["title"] for dataset in payload] == ["Smart Home"]
     assert [author["name"] for author in payload[0]["authors"]] == ["Alice Doe"]
     assert payload[0]["tags"] == ["iot", "home"]
+
+
+def test_search_includes_esports_by_common_metadata_and_csv_filename(test_app, test_client):
+    with test_app.app_context():
+        metadata = DSMetaData(
+            title="Valorant Tournament Dataset",
+            description="Match results",
+            publication_type=PublicationType.DATA_MANAGEMENT_PLAN,
+            dataset_doi="10.1234/valorant",
+            tags="valorant, esports",
+        )
+        db.session.add(metadata)
+        db.session.flush()
+        db.session.add(Author(name="Esports Researcher", ds_meta_data_id=metadata.id))
+
+        dataset = EsportsDataset(user_id=_owner().id, ds_meta_data_id=metadata.id, created_at=datetime(2024, 4, 1))
+        db.session.add(dataset)
+        db.session.flush()
+        db.session.add(
+            Hubfile(
+                name="valorant_matches.csv",
+                checksum="test-checksum",
+                size=100,
+                dataset_id=dataset.id,
+            )
+        )
+        db.session.commit()
+        dataset_id = dataset.id
+
+    all_response = test_client.post("/explore", json={})
+    assert all_response.status_code == 200
+    assert dataset_id in {dataset["id"] for dataset in all_response.get_json()}
+
+    title_response = test_client.post("/explore", json={"query": "tournament"})
+    assert title_response.status_code == 200
+    assert [dataset["title"] for dataset in title_response.get_json()] == ["Valorant Tournament Dataset"]
+
+    file_response = test_client.post("/explore", json={"query": "valorant_matches.csv"})
+    assert file_response.status_code == 200
+    assert [dataset["title"] for dataset in file_response.get_json()] == ["Valorant Tournament Dataset"]
 
 
 def test_search_with_an_empty_payload_returns_every_dataset_newest_first(test_app, test_client):
