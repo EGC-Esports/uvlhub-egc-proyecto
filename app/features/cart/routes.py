@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import uuid
 from zipfile import ZipFile
@@ -55,9 +56,12 @@ def download_cart():
         for dataset in datasets:
             dataset_tmp_dir, dataset_zip_name = dataset_service.build_download_archive(dataset)
             dataset_zip_path = os.path.join(dataset_tmp_dir, dataset_zip_name)
-            with ZipFile(dataset_zip_path, "r") as dataset_archive:
-                for member in dataset_archive.infolist():
-                    archive.writestr(member, dataset_archive.read(member.filename))
+            try:
+                with ZipFile(dataset_zip_path, "r") as dataset_archive:
+                    for member in dataset_archive.infolist():
+                        archive.writestr(member, dataset_archive.read(member.filename))
+            finally:
+                shutil.rmtree(dataset_tmp_dir)
 
             for hubfile in dataset.files():
                 hubfile_download_record_service.record_download(current_user, hubfile.id, cookie)
