@@ -135,6 +135,7 @@ def test_download_cart_combines_dataset_archives_and_records_files(monkeypatch, 
     with ZipFile(BytesIO(response.get_data())) as archive:
         assert archive.namelist() == [f"dataset_{dataset_id}/model.uvl"]
         assert archive.read(f"dataset_{dataset_id}/model.uvl") == b"features\n\tRoot\n"
+    assert not archive_dir.exists()
     cart_mock.get_datasets.assert_called_once_with(None)
     cookie = SimpleCookie(response.headers["Set-Cookie"])["file_download_cookie"].value
     record_mock.record_download.assert_called_once_with(anonymous_user, hubfile.id, cookie)
