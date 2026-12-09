@@ -8,6 +8,8 @@ Este directorio recoge la memoria de trabajo del equipo **Esports-hub** durante 
 | --- | --- | --- |
 | 2 de noviembre de 2026 | [2026-11-02-reunion-fundacional.md](actas/2026-11-02-reunion-fundacional.md) | Acta de la reunión fundacional (elección de dominio, roles iniciales, comunicación y CI/CD) |
 | 9 de noviembre de 2026 | [acta-fundacional.md](actas/acta-fundacional.md) | Acta Fundacional del equipo Esports-hub (normativa completa y compromisos firmados) |
+| 20 de noviembre de 2026 | [2026-11-20-reparto-de-tareas-y-ci.md](actas/2026-11-20-reparto-de-tareas-y-ci.md) | Rama por tarea y merges manuales, workflows y hooks, estrategia de pruebas, ajuste del reparto de tareas y calendario de reuniones |
+| 8 de diciembre de 2026 | [2026-12-08-cierre-y-preparacion-de-la-defensa.md](actas/2026-12-08-cierre-y-preparacion-de-la-defensa.md) | Repaso de la hoja de evaluación, estructura de la defensa, release `v1.0.0` y reparto de los Work Items en el vídeo |
 
 ## Índice de decisiones
 
@@ -54,6 +56,8 @@ Según lo acordado en [DEC-003](decisiones/DEC-003-comunicacion-y-reuniones.md),
 | --- | --- | --- |
 | Semana 1 (02/11/2026 – 08/11/2026) | [2026-11-02-reunion-fundacional.md](actas/2026-11-02-reunion-fundacional.md) | Arranque del equipo, definición de dominio y roles iniciales |
 | Semana 2 (09/11/2026 – 15/11/2026) | [acta-fundacional.md](actas/acta-fundacional.md) | Firma del Acta Fundacional y 1.er seguimiento (9 de noviembre) |
+| Semana 3 (16/11/2026 – 22/11/2026) | [2026-11-20-reparto-de-tareas-y-ci.md](actas/2026-11-20-reparto-de-tareas-y-ci.md) | Reparto de tareas, creación de las issues #1–#30 y workflows de CI (#31) |
+| Semana 6 (07/12/2026 – 13/12/2026) | [2026-12-08-cierre-y-preparacion-de-la-defensa.md](actas/2026-12-08-cierre-y-preparacion-de-la-defensa.md) | Integración de las últimas ramas, preparación de la defensa y de la release `v1.0.0` |
 
 ## Registro de incumplimientos y sanciones
 
