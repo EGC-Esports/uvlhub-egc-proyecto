@@ -64,7 +64,33 @@ La configuración reside en [`.devcontainer/devcontainer.json`](../.devcontainer
 
 - **Puertos `80` o `3306` ocupados:** detén cualquier servidor web o instancia local de MySQL/MariaDB antes de abrir el Dev Container.
 - **`.env` heredado de otra configuración:** si tenías un `.env` local o de Vagrant (`MARIADB_HOSTNAME=localhost`), cámbialo por el de `.env.docker.example` (`MARIADB_HOSTNAME=db`).
-- **Revisión de Alembic distinta o migración interrumpida:** `flask db current` consulta la base configurada para la aplicación. La fila `alembic_version.version_num` de esa misma base debe coincidir; si no coincide, comprueba que la consulta SQL usa el mismo host y base de datos. Un identificador que no aparece en `migrations/versions/` no corresponde a las revisiones `001`–`004` de este repositorio. No ejecutes `flask db stamp head` para ocultar la diferencia: verifica primero el esquema y la configuración.
+- **Revisión de Alembic distinta o migración interrumpida:** `flask db current` consulta la base configurada para la aplicación. La fila `alembic_version.version_num` de esa misma base debe coincidir; si no coincide, comprueba que la consulta SQL usa el mismo host y base de datos. Un identificador que no aparece en `migrations/versions/` no corresponde a las revisiones `001`–`006` de este repositorio. No ejecutes `flask db stamp head` para ocultar la diferencia: verifica primero el esquema y la configuración.
 - **Error al iniciar el contenedor `web`:** inspecciona los registros con `docker logs web_app_container`.
 - **Finales de línea (CRLF vs LF):** el repositorio incluye `.gitattributes`; asegúrate de mantener `LF` en scripts `.sh` para evitar errores al ejecutar entrypoints en Linux.
 - **Cambios en `.devcontainer/` o variables de entorno:** ejecuta **Dev Containers: Rebuild Container** para aplicar los cambios.
+
+## 7. Actualizar el proyecto con los últimos cambios (defensa)
+
+Para traer un cambio recién integrado en `trunk` (por ejemplo, el que se pide durante la defensa) y volver a levantar el proyecto con él:
+
+1. **Bajar los cambios** desde la raíz del repositorio, fuera del contenedor o en su terminal:
+   ```bash
+   git switch trunk
+   git pull origin trunk
+   ```
+2. **Reconstruir y levantar los contenedores.** Desde VS Code basta con **Dev Containers: Rebuild Container**. Sin VS Code, desde la raíz del repositorio:
+   ```bash
+   docker compose -f docker/docker-compose.dev.yml up -d --build
+   ```
+   `--build` vuelve a construir la imagen de `web`, así que también recoge cambios en `requirements.txt` o en los `Dockerfile`.
+3. **Migraciones y datos.** No hay que hacer nada a mano: al arrancar, `docker/entrypoints/development_entrypoint.sh` aplica las migraciones nuevas (`flask db upgrade`) sobre la base de datos que ya existe y conserva sus datos. Solo siembra los datos de ejemplo (`rosemary db:seed -y`) cuando la base de datos está vacía.
+4. **Comprobar** que la aplicación responde en `http://localhost` (nginx) o `http://localhost:5000` y que el cambio se ve. Si no arranca, revisa `docker logs web_app_container`.
+
+Para empezar de cero, con la base de datos vacía y los datos de ejemplo recién sembrados, borra también los volúmenes:
+
+```bash
+docker compose -f docker/docker-compose.dev.yml down -v
+docker compose -f docker/docker-compose.dev.yml up -d --build
+```
+
+> `down -v` borra el volumen `db_data`, es decir, la base de datos de desarrollo. Los ficheros de `uploads/` están en la carpeta del repositorio (montada en `/workspace`) y no se borran. En preproducción no hace falta: Render despliega cada integración en `trunk` y vuelve a sembrar los datos en cada arranque ([DEC-018](diario/decisiones/DEC-018-pruebas-de-carga-contra-preproduccion.md)).
