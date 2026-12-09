@@ -1,6 +1,12 @@
-# WI-6.1: Carrito de datasets
+# WI-6: Carrito de datasets y descarga conjunta
 
-El feature `cart` ofrece operaciones JSON, sin interfaz visual:
+- **Work Item:** `#6` (`Download own dataset` / issue `#184` del repositorio original), dificultad media.
+- **Sub-issues:** `#26` (`WI-6.1`, persistencia del carrito), `#27` (`WI-6.2`, interfaz) y `#28` (`WI-6.3`, descarga ZIP y registro de descargas). Las tres están integradas en `trunk`.
+- **Feature:** `app/features/cart` (incluida en `[tool.splent].features` de `pyproject.toml`).
+
+## Persistencia (`WI-6.1`, #26)
+
+El feature `cart` ofrece operaciones JSON:
 
 - `POST /cart/<dataset_id>` añade un dataset existente al carrito.
 - `DELETE /cart/<dataset_id>` elimina el dataset del carrito.
@@ -42,4 +48,14 @@ La migración `006` crea la tabla y la restricción única por usuario y dataset
   `count` además del mensaje. `GET /cart/items` devuelve `dataset_ids` y
   `count`.
 
-La descarga del carrito en un ZIP queda para `WI-6.3` (#28).
+## Descarga conjunta (`WI-6.3`, #28)
+
+- **Botón:** la página del carrito muestra «Download models (<tamaño>)» (`#cart-download-button`), con el tamaño total de los ficheros de todos los datasets. Cada dataset de la lista enseña también el suyo.
+- **Ruta `GET /cart/download`:** funciona igual para visitantes y usuarios autenticados. Por cada dataset del carrito:
+  1. `DataSetService.build_download_archive` comprime su carpeta `uploads/user_<id>/dataset_<id>` en `dataset_<id>.zip`, con los ficheros dentro de una carpeta `dataset_<id>/`. Es el mismo ZIP que da «Download all» en la vista del dataset, así que sirve para UVL y para CSV de Esports.
+  2. Su contenido se copia dentro de un único `datasets.zip`, conservando la carpeta de origen de cada dataset para que los ficheros con el mismo nombre no se pisen.
+  3. Se borra la carpeta temporal del ZIP individual (`shutil.rmtree`), aunque falle la copia.
+  4. Se registra la descarga del dataset (`DSDownloadRecordService.record_download`) y la de cada uno de sus ficheros (`HubfileDownloadRecordService.record_download`), con la misma cookie `file_download_cookie` que usa la descarga normal. Así las descargas del carrito cuentan en las estadísticas y en [trending](wi-7-trending-datasets.md), una vez por usuario o cookie y dataset.
+- Si el navegador no traía la cookie `file_download_cookie`, la respuesta la crea con dos años de vida.
+- **Pruebas:** `app/features/cart/tests/test_unit.py`, `test_service.py` y `test_integration.py` (combinación de los ZIP, carpetas de origen y registro de cada fichero) y `test_selenium.py` (descarga de todos los datasets del carrito desde la interfaz).
+- **Limitación:** la carpeta temporal donde se genera `datasets.zip` se deja al sistema operativo tras enviar el fichero, igual que hace `build_download_archive`.

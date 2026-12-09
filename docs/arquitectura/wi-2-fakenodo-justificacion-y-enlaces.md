@@ -1,7 +1,7 @@
 # WI-2: Justificación técnica de FakeNode y enlaces dinámicos a registros
 
 - **Work Item:** `#2` (`WI-fakenodo` / issue `#177` del repositorio original).
-- **Sub-issues:** `#14` (`WI-2.1`, infraestructura base — integrada en `trunk`), `#15` (`WI-2.2`, CRUD de deposiciones y archivos — integrada en `trunk`), `#16` (`WI-2.3`, publicación, DOI y versionado — rama `feat/16-versionado-doi-fakenodo`), `#17` (`WI-2.4`, enlaces dinámicos y documentación — rama `docs/17-enlaces-dinamicos-fakenodo`).
+- **Sub-issues:** `#14` (`WI-2.1`, infraestructura base), `#15` (`WI-2.2`, CRUD de deposiciones y archivos), `#16` (`WI-2.3`, publicación, DOI y versionado) y `#17` (`WI-2.4`, enlaces dinámicos y documentación). Las cuatro están integradas en `trunk`.
 - **Decisiones asociadas:** [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md), [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md), [DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md) y [DEC-014](../diario/decisiones/DEC-014-publicacion-doi-y-versionado-fakenodo.md).
 
 ---
@@ -76,12 +76,12 @@ Con `#17` ([DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-faken
 
 ## 6. Estado real de implementación y limitaciones de FakeNode
 
-Para mantener trazabilidad estricta con el código del repositorio, conviene distinguir claramente tres planos:
+Todo lo que sigue está integrado en `trunk`; se separa por sub-issue para mantener la trazabilidad con el código:
 
-- **Ya integrado en `trunk` (`#14` y `#15`):**
+- **Infraestructura y CRUD (`#14` y `#15`):**
   - Feature `fakenodo` registrada exclusivamente en `features_dev` (`pyproject.toml`).
   - Blueprint `/fakenodo` y endpoints CRUD en memoria para listar (`GET /fakenodo/api/deposit/depositions`), crear (`POST`), consultar (`GET /<id>`), borrar (`DELETE /<id>`) y subir archivos CSV/UVL (`POST /<id>/files`), conforme a [DEC-008](../diario/decisiones/DEC-008-fakenodo-almacenamiento-y-extensiones.md).
-- **Implementado en esta rama (`#17`):**
+- **Enlaces dinámicos (`#17`):**
   - Selección única por `ZENODO_API_URL` en `ZenodoService.get_zenodo_url()` y generación dinámica de enlaces de registro en `ZenodoService.get_record_url()` + `view_dataset.html` ([DEC-009](../diario/decisiones/DEC-009-enlaces-dinamicos-zenodo-fakenodo.md)).
 - **Publicación, DOI y versionado (`#16`, [DEC-014](../diario/decisiones/DEC-014-publicacion-doi-y-versionado-fakenodo.md)):**
   - `POST /<id>/actions/publish` (`202`) asigna `doi` (`10.5072/fakenodo.<id>`) y `conceptdoi` (`10.5072/fakenodo.concept.<conceptrecid>`); exige al menos un fichero.
@@ -94,3 +94,7 @@ Para mantener trazabilidad estricta con el código del repositorio, conviene dis
 - **Sin persistencia en base de datos:** conforme a [DEC-006](../diario/decisiones/DEC-006-fakenodo-como-feature.md), no tiene modelo ni tabla propia para no exigir migraciones en producción.
 - **No apto para producción ni gunicorn mono-worker:** al compartir proceso con la app en desarrollo, un servidor con un único worker síncrono se bloquearía al llamarse a sí mismo por HTTP; por ello está restringido a `features_dev`.
 - **Simulación parcial:** no replica búsqueda OAI-PMH, cuotas reales de almacenamiento ni acuñación real de DOIs en DataCite.
+
+### Uso desde el resto del hub
+
+Con `#13` (`WI-1.6`, [DEC-015](../diario/decisiones/DEC-015-sincronizacion-zenodo-comun-a-todos-los-tipos.md)) los datasets de Esports se sincronizan con Zenodo o FakeNode por el mismo camino que los UVL (`DataSetService.sync_with_zenodo` sobre `BaseDataset.files()`), así que FakeNode recibe tanto ficheros `.uvl` como `.csv`.

@@ -1,4 +1,4 @@
-# WI-1.1: acoplamiento a UVL y diseño de `BaseDataset`
+# WI-1: acoplamiento a UVL, diseño de `BaseDataset` y estado final del Work Item
 
 - **Issue:** #8 (sub-issue de #1, WI-newdataset). Código en la planificación: WI178-1.
 - **Rama:** `feat/8-arquitectura-basedataset`
@@ -134,3 +134,22 @@ No son tareas de esta issue: son lo que hay que tener en cuenta al usar `BaseDat
 - Toda la batería existente (`pytest -m "not e2e and not load"`) pasa contra MariaDB.
 - El `CREATE TABLE data_set` que genera SQLAlchemy tiene las mismas columnas, tipos, nulos y claves ajenas que `migrations/versions/001.py`; solo cambia el orden de las columnas, que no afecta a la base de datos existente.
 - La API mantiene sus mensajes: `GET /api/v1/datasets/<id>` inexistente sigue respondiendo `DataSet not found`.
+
+## 6. Estado final del WI-1
+
+Todas las sub-issues de #1 están integradas en `trunk`. Lo que resolvió cada una de los puntos acoplados de la sección 1:
+
+| Issue | Qué quedó | Dónde está documentado |
+| --- | --- | --- |
+| #9 (`WI-1.2`) | Feature `esports` con `EsportsDataset`, que hereda de `BaseDataset` e implementa `files()` con sus CSV | [dataset-valorant.md](../dataset-valorant.md) §8 |
+| #10 (`WI-1.3`) | Herencia en una sola tabla (`data_set` con discriminador `dataset_type`), `User.data_sets` sobre `BaseDataset`, `Hubfile.dataset_id` para ficheros que cuelgan directamente del dataset (migración `005`) y `EsportsSeeder` con el CSV completo de Valorant | [DEC-013](../diario/decisiones/DEC-013-jerarquia-polimorfica-sti-y-hubfile-esports.md), [dataset-valorant.md](../dataset-valorant.md) §8 |
+| #11 (`WI-1.4`) | Subida de CSV con Dropzone propia y validador sintáctico (`app/features/esports/validators.py`), conviviendo con la subida UVL | [dataset-valorant.md](../dataset-valorant.md) §9 |
+| #12 (`WI-1.5`) | Vista de detalle según el tipo y explorador con los dos tipos (ver abajo) | Esta sección |
+| #13 (`WI-1.6`) | Una sola sincronización con Zenodo/fakenodo para UVL y Esports (`DataSetService.sync_with_zenodo` sobre `files()`) y descarga ZIP de cualquier tipo | [DEC-015](../diario/decisiones/DEC-015-sincronizacion-zenodo-comun-a-todos-los-tipos.md), [dataset-valorant.md](../dataset-valorant.md) §10 |
+
+### Vista de detalle y explorador (`WI-1.5`, #12)
+
+- **Vista del dataset:** `view_dataset.html` elige el bloque según `dataset.dataset_type`. Los UVL conservan el bloque «UVL models» con flamapy; los de Esports muestran «Esports models» con sus CSV.
+- **Vista previa de un CSV:** `GET /file/preview/<file_id>` (feature `hubfile`) devuelve en JSON la cabecera y las **100 primeras filas** (`CSV_PREVIEW_MAX_ROWS`) más `has_more` si hay más, y la vista las pinta como tabla. Solo admite ficheros `.csv` de datasets de Esports: cualquier otro responde `400`, y un fichero que no está en disco, `404`. Cada vista previa se registra como visita al fichero (`HubfileViewRecord`), con la cookie `view_cookie`.
+- **Explorador:** `ExploreRepository.filter` ya no exige un `FeatureModel`. Cambia los `join` por `outerjoin` (autores, modelos UVL y `Hubfile.dataset_id`) y filtra por `dataset_type in ("uvl", "esports")`, aceptando un UVL solo si tiene modelos y cualquier dataset de Esports. La búsqueda por texto incluye el nombre de los ficheros (`Hubfile.name`), así que buscar `valorant` o `.csv` encuentra los datasets de Esports. Con `distinct()` un dataset con varios autores o ficheros sale una sola vez.
+- **Pruebas:** `app/features/dataset/tests/test_integration.py` y `app/features/esports/tests/test_integration.py` (vista previa), `app/features/explore/tests/test_integration.py` (explorador con datasets de Esports) y `app/features/explore/tests/test_selenium.py`, que cuenta el dataset de Esports sembrado.
