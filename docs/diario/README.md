@@ -57,6 +57,8 @@ Según lo acordado en [DEC-003](decisiones/DEC-003-comunicacion-y-reuniones.md),
 | Semana 1 (02/11/2026 – 08/11/2026) | [2026-11-02-reunion-fundacional.md](actas/2026-11-02-reunion-fundacional.md) | Arranque del equipo, definición de dominio y roles iniciales |
 | Semana 2 (09/11/2026 – 15/11/2026) | [acta-fundacional.md](actas/acta-fundacional.md) | Firma del Acta Fundacional y 1.er seguimiento (9 de noviembre) |
 | Semana 3 (16/11/2026 – 22/11/2026) | [2026-11-20-reparto-de-tareas-y-ci.md](actas/2026-11-20-reparto-de-tareas-y-ci.md) | Reparto de tareas, creación de las issues #1–#30 y workflows de CI (#31) |
+| Semana 4 (23/11/2026 – 29/11/2026) | Seguimiento asíncrono en Teams y GitHub *(sin acta formal)* | 2.º seguimiento (23 de noviembre), arranque de Work Items (`WI-1.1`, `WI-3.1`, `WI-5.1`, estructura de `docs/`) y release `v0.2.0` |
+| Semana 5 (30/11/2026 – 06/12/2026) | Seguimiento asíncrono en Teams y GitHub *(sin acta formal)* | 3.er seguimiento (30 de noviembre), desarrollo e integración principal de `WI-1`–`WI-7` y decisiones `DEC-006`–`DEC-017` |
 | Semana 6 (07/12/2026 – 13/12/2026) | [2026-12-08-cierre-y-preparacion-de-la-defensa.md](actas/2026-12-08-cierre-y-preparacion-de-la-defensa.md) | Integración de las últimas ramas, preparación de la defensa y de la release `v1.0.0` |
 
 ## Registro de incumplimientos y sanciones

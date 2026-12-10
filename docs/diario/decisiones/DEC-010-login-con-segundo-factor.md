@@ -11,7 +11,7 @@ Con #18 y #19 un usuario ya puede activar el 2FA desde su perfil, pero el login 
 
 El punto delicado es "remember me". Flask-Login crea la cookie `remember_token` dentro de `login_user`, y esa cookie vuelve a abrir la sesión sin pasar por el formulario. Si se llama a `login_user` tras la contraseña y luego se pide el código, la cookie ya existe y el segundo factor se puede saltar cerrando la pestaña.
 
-Además, el login de uvlhub llamaba siempre a `login_user(user, remember=True)`: ignoraba la casilla "Remember me" y recordaba a todos los usuarios.  
+Además, el login de uvlhub llamaba siempre a `login_user(user, remember=True)`: ignoraba la casilla "Remember me" y recordaba a todos los usuarios.
 
 ## Opciones consideradas
 

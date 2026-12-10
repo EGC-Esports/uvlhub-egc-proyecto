@@ -8,7 +8,7 @@
 
 ## 1. Problema técnico que resuelve FakeNode
 
-Al subir y publicar un dataset en el hub, `DataSetService.upload_dataset` (`app/features/dataset/services.py`) invoca a `ZenodoService` (`app/features/zenodo/services.py`) para crear una deposición, subir ficheros, publicar y recuperar un DOI (`create_new_deposition`, `upload_file`, `publish_deposition`, `get_doi`).
+Al subir y publicar un dataset en el hub, `DataSetService.upload_dataset` (`app/features/dataset/services.py`) delega en `sync_with_zenodo`, que invoca a `ZenodoService` (`app/features/zenodo/services.py`) para crear una deposición, subir ficheros, publicar y recuperar un DOI (`create_new_deposition`, `upload_dataset_file`, `publish_deposition`, `get_doi`).
 
 Sin un servicio simulado local, todo el flujo de subida y prueba de publicación queda acoplado al servicio externo de Zenodo. **FakeNode** resuelve este acoplamiento exponiendo bajo `/fakenodo/api/deposit/depositions` una API HTTP compatible con el subconjunto de endpoints que consume `ZenodoService`, ejecutable localmente dentro del propio entorno de desarrollo y pruebas.
 

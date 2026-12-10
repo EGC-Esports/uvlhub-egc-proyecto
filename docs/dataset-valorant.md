@@ -88,7 +88,7 @@ Columnas: `GameID`, `Team1ID`, `Team2ID`, `RoundHistory`. Se excluye del CSV fin
   - Los valores nulos se conservan como **celdas vacías** (no se sustituyen automáticamente por `0`).
   - El dataset se ordena por **fecha descendente** (`Matches.Date DESC`).
 
-## 5. Proceso técnico de generación del CSV (7 pasos)
+## 5. Proceso técnico de generación del CSV (6 pasos)
 
 1. **Preparación:** situar el fichero `valorant.sqlite` junto al script Python de exportación.
 2. **Conexión y lectura:** abrir la base de datos SQLite con `sqlite3` y ejecutar la consulta mediante `pandas`.

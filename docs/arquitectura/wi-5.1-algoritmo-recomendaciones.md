@@ -1,7 +1,7 @@
 # WI-5.1 y WI-5.2: algoritmo de recomendaciones y bloque visual *Related datasets*
 
 - **Issues:** `#24` (`WI-5.1` / `WI209-1`) y `#25` (`WI-5.2` / `WI209-2`), sub-issues de `#5` (*Automatic dataset recommendations*, issue `#209` original).
-- **Ramas:** `feat/24-algoritmo-recomendaciones` (integrada en `trunk`) y `feat/25-bloque-ui-docs-recomendaciones`.
+- **Ramas:** `feat/24-algoritmo-recomendaciones` y `feat/25-bloque-ui-docs-recomendaciones` (ambas integradas en `trunk`).
 - **Autores:** Raúl Jiménez Pérez (`@RaulJimPer`), Rocío Morato Aguilar (`@Rma816`).
 - **Decisiones registradas:** [DEC-007](../diario/decisiones/DEC-007-bloque-related-datasets-y-documentacion.md).
 

@@ -25,7 +25,7 @@ No hay migración: se reutilizan las tablas `ds_download_record` y `ds_view_reco
 Cada fila de `ds_download_record` o `ds_view_record` es un evento con su fecha. uvlhub ya evitaba duplicados:
 
 - **Visitas:** `DSViewRecordService.create_cookie` crea la cookie `view_cookie` y solo registra una visita por cookie y dataset.
-- **Descargas:** `DSDownloadRecordService.record_download` registra una descarga por usuario (o anónimo), dataset y cookie `file_download_cookie`. La descarga del carrito (`WI-6.3`) usa el mismo servicio.
+- **Descargas:** `DSDownloadRecordService.record_download` registra una descarga por usuario (o anónimo), dataset y cookie (`download_cookie` en la descarga directa `/dataset/download/<id>` y `file_download_cookie` en la descarga del carrito `/cart/download` de `WI-6.3`, que reutiliza el mismo servicio).
 
 Por tanto, el ranking cuenta **personas distintas** (o navegadores distintos), no clics: abrir o descargar diez veces el mismo dataset cuenta una vez. Se confirmó como comportamiento esperado en la [reunión del 8 de diciembre](../diario/actas/2026-12-08-cierre-y-preparacion-de-la-defensa.md).
 

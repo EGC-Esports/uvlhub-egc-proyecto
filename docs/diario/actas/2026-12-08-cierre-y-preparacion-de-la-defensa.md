@@ -93,7 +93,8 @@ Pedro creará una issue nueva para subir las actas, actualizar la documentación
 3. Cuando todo esté integrado y documentado, David crea la release `v1.0.0` en `main`. Antes se limpia el historial de commits antiguos.
 4. Preproducción se puebla con algún dataset de Valorant de prueba ([DEC-018](../decisiones/DEC-018-pruebas-de-carga-contra-preproduccion.md)).
 5. Que una descarga o visita cuente una vez por usuario o cookie es el comportamiento esperado, no un error.
-6. Reparto del vídeo según la tabla del punto 7; Pedro explica la metodología.
+6. Reparto del vídeo según la tabla del punto
+7. Pedro explica la metodología.
 
 ## Tareas
 
